@@ -8,6 +8,7 @@ const html = fs.readFileSync(path.join(ROOT, 'app', 'public', 'index.html'), 'ut
 const js = fs.readFileSync(path.join(ROOT, 'app', 'public', 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'app', 'public', 'style.css'), 'utf8');
 const server = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'server.mjs'), 'utf8');
+const vision = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'vision.mjs'), 'utf8');
 const pipeline = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'pipeline.mjs'), 'utf8');
 
 /** 去掉注释，避免注释里的字样被当成代码（之前误报过） */
@@ -69,6 +70,10 @@ const checks = [
   ['侧栏任务可直接删除', js.includes('proj-del') && js.includes('function doDeleteProject')],
   ['中断报错翻译成人话且不刷屏', js.includes('任务被中断') && js.includes('lastToast !== msg')],
   ['自动退出会等任务跑完（含排队）', server.includes('activeTasks > 0 || taskQueue.length > 0')],
+  ['视觉模型请求串行（单槽位不会互相抢）', vision.includes('withVlmLock') && vision.includes('postChatRetry')],
+  ['视觉模型 503/Loading 会自动等待重试', vision.includes('loading model') && vision.includes('6 * 60 * 1000')],
+  ['错误提示不刷屏', js.includes('lastToast !== msg')],
+  ['有一键继续所有未完成任务的按钮', html.includes('id="btnResumeAll"') && js.includes('btnResumeAll')],
   ['红标在关掉批注后仍可点（独立于批注层）', js.includes('红标是烧在成稿里的，和批注开关无关')],
   ['审校已改成自动（没有手动按钮）', !html.includes('id="btnAudit"') && js.includes('function renderAuditBadge')],
   ['重新排版会自动补做审校', server.includes('这份成稿还没审校过')],

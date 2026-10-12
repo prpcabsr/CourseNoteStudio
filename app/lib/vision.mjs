@@ -249,12 +249,16 @@ export async function readBoardImage({ imagePath, cfg, onEvent = () => {}, signa
   // 本地 llama.cpp 支持用 JSON 语法约束输出，能极大减少解析失败
   if (useLocal) body.response_format = { type: 'json_object' };
   const t0 = Date.now();
-  let res = await postChat(endpoint, body, apiKey, signal);
-  if (!res.ok && useLocal && body.response_format) {
-    // 个别版本不支持该字段，去掉重试一次
-    delete body.response_format;
-    res = await postChat(endpoint, body, apiKey, signal);
-  }
+  // 本地模型的请求串行 + 503 自动等待重试（见文件开头的说明）
+  const res = await withVlmLock(async () => {
+    let r = await postChatRetry(endpoint, body, apiKey, signal, onEvent);
+    if (!r.ok && useLocal && body.response_format) {
+      // 个别版本不支持该字段，去掉再试一次
+      delete body.response_format;
+      r = await postChatRetry(endpoint, body, apiKey, signal, onEvent);
+    }
+    return r;
+  });
   if (!res.ok) {
     const t = await res.text();
     throw new Error(`视觉识别请求失败（${res.status}）：${t.slice(0, 300)}`);
@@ -263,6 +267,58 @@ export async function readBoardImage({ imagePath, cfg, onEvent = () => {}, signa
   const content = j.choices?.[0]?.message?.content ?? '';
   const parsed = parseBoardJson(content);
   return { ...parsed, raw: typeof content === 'string' ? content : JSON.stringify(content), ms: Date.now() - t0 };
+}
+
+/* ── 视觉模型请求的排队与重试 ──────────────────────────────
+ *
+ * 本地视觉模型是单槽位的（llama.cpp 启动参数 -np 1）。批量跑多个任务时，
+ * 两个任务同时打进来，后一个会被直接拒掉：503 {"message":"Loading model"}；
+ * 模型冷启动（要读几个 G 的 GGUF）那几十秒里，所有请求也是这个错。
+ * 以前这些请求就全废了（用户会看到满屏「识别失败 503」）。
+ *
+ * 这里做两件事：
+ *   1. 全局串行锁：本地模型的请求一个一个来，不会互相抢槽位；
+ *   2. 503 / Loading model 就等几秒重试，最长等 6 分钟（够冷启动了）。
+ */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let vlmChain = Promise.resolve();
+function withVlmLock(fn) {
+  const p = vlmChain.then(fn, fn);
+  vlmChain = p.then(
+    () => {},
+    () => {},
+  );
+  return p;
+}
+
+async function postChatRetry(endpoint, body, apiKey, signal, onEvent) {
+  const deadline = Date.now() + 6 * 60 * 1000;
+  let attempt = 0;
+  for (;;) {
+    attempt++;
+    if (signal?.aborted) throw new Error('已取消');
+    let res;
+    try {
+      res = await postChat(endpoint, body, apiKey, signal);
+    } catch (e) {
+      // 连不上（服务还在启动）→ 等一等重试
+      if (signal?.aborted || Date.now() > deadline) throw e;
+      await sleep(2000);
+      continue;
+    }
+    if (res.ok) return res;
+    const text = await res.text().catch(() => '');
+    const loading = res.status === 503 || /loading model/i.test(text) || res.status === 429;
+    if (loading && Date.now() < deadline) {
+      if (attempt === 1 || attempt % 6 === 0) {
+        onEvent({ type: 'log', message: `视觉模型还在加载/忙，等几秒再试（第 ${attempt} 次）`, level: '' });
+      }
+      await sleep(2500);
+      continue;
+    }
+    throw new Error(`视觉识别请求失败（${res.status}）：${text.slice(0, 300)}`);
+  }
 }
 
 function postChat(endpoint, body, apiKey, signal) {
@@ -308,11 +364,14 @@ export async function askWithImages({ imagePaths, prompt, cfg, onEvent = () => {
     endpoint = cfg.endpoint.replace(/\/$/, '') + (cfg.endpoint.includes('/chat/completions') ? '' : '/v1/chat/completions');
     model = cfg.model || 'gpt-4o-mini';
   }
-  const res = await postChat(
-    endpoint,
-    { model, messages: [{ role: 'user', content }], max_tokens: cfg.maxTokens ?? 1200, temperature: 0.3, top_p: 0.9, repeat_penalty: 1.08, stream: false },
-    apiKey,
-    signal,
+  const res = await withVlmLock(() =>
+    postChatRetry(
+      endpoint,
+      { model, messages: [{ role: 'user', content }], max_tokens: cfg.maxTokens ?? 1200, temperature: 0.3, top_p: 0.9, repeat_penalty: 1.08, stream: false },
+      apiKey,
+      signal,
+      onEvent,
+    ),
   );
   if (!res.ok) {
     const t = await res.text();

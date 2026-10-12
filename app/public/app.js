@@ -338,6 +338,33 @@ async function refreshProjects() {
       <div class="m"><span class="st ${st}">${label}</span>${p.hasPdf ? '<span>📄 PDF</span>' : ''}</div>
     </div>`;
   }).join('');
+  // 重启程序后，未完成的任务不会自动接着跑（队列在内存里）。
+  // 有未完成的任务就显示一个按钮，一次把它们全排回队列。
+  const unfinished = state.projects.filter((p) => p.stage && p.stage !== 'done' && p.stage !== 'created');
+  const rbtn = $('#btnResumeAll');
+  rbtn.classList.toggle('hidden', !unfinished.length);
+  if (unfinished.length) {
+    rbtn.textContent = `▶ 继续所有未完成的任务（${unfinished.length} 个）`;
+    rbtn.onclick = async () => {
+      const ok = await askConfirm({
+        title: '继续这些任务？',
+        text: `共 <b>${unfinished.length}</b> 个任务还没跑完，会把它们重新排进队列逐个处理。<br>已经跑完的工序不会重做。`,
+        yesText: '继续',
+        danger: false,
+      });
+      if (!ok) return;
+      let n = 0;
+      for (const p of unfinished) {
+        try {
+          await api.post(`/api/projects/${p.id}/run`, { force: {} });
+          n++;
+        } catch {}
+      }
+      toast(`已把 ${n} 个任务排进队列`, 'ok');
+      refreshProjects();
+    };
+  }
+
   $$('#projList .proj-item').forEach((el) => (el.onclick = () => openProject(el.dataset.id)));
   // 侧栏里直接删任务：出错的、建错了的都能随手清掉，不用先打开它
   $$('#projList .proj-del').forEach((btn) => {
@@ -2273,7 +2300,19 @@ function applyEvent(ev, replay = false) {
       if (ev.status === 'running' && !replay) addLog(`▶ ${label}`);
       break;
     }
-    case 'log': addLog(ev.message, ev.level || ''); if (ev.level === 'error') toast(ev.message, 'err'); break;
+    case 'log': {
+      addLog(ev.message, ev.level || '');
+      // 错误日志也做去重：批量跑任务时同一句 503 会刷一屏
+      if (ev.level === 'error') {
+        const msg = String(ev.message || '');
+        if (lastToast !== msg || Date.now() - lastToastAt > 8000) {
+          toast(msg, 'err');
+          lastToast = msg;
+          lastToastAt = Date.now();
+        }
+      }
+      break;
+    }
   case 'queued':
     // 排队中：明确告诉用户在等什么，避免看起来像卡住
     setBar(0, `排队中（第 ${ev.position} 位，同时最多 ${ev.max} 个任务）`);
