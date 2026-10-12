@@ -541,6 +541,11 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
           });
         }
         if (rest === '' && req.method === 'DELETE') {
+          // 正在跑的先停掉再删，否则删了目录它还在往里写；
+          // 排队里的也要摘掉，不然会启动一个已经不存在的任务
+          if (isRunning(id)) cancelProject(id);
+          const qi = taskQueue.findIndex((t) => t.projectId === id);
+          if (qi >= 0) taskQueue.splice(qi, 1);
           deleteProject(id);
           broadcast({ type: 'project-deleted', projectId: id });
           return send(res, 200, { ok: true });
@@ -777,8 +782,10 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
           const ref = life.lastClientAt || life.startedAt;
           const limit = life.lastClientAt ? 45_000 : 180_000;
           if (subscribers.size > 0 || Date.now() - ref <= limit) return;
-          // 还有任务在跑就先别退，等它跑完再退（别让用户关掉页面就丢任务）
-          const busy = [...buffers.keys()].some((pid) => isRunning(pid));
+          // 还有任务在跑（或排队）就先别退，等它跑完再退
+          // —— 注意也要算上任务队列：只跑一个任务时它不一定在 buffers 里，
+          //    否则「关掉页面」会把正在下载/识别的任务一起中断（用户看到 "The operation was aborted"）
+          const busy = activeTasks > 0 || taskQueue.length > 0 || [...buffers.keys()].some((pid) => isRunning(pid));
           if (busy) {
             life.lastClientAt = Date.now(); // 视为“还在忙”，过一会儿再看
             return;

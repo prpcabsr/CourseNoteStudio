@@ -20,6 +20,9 @@ const api = {
   del(url) { return this.send(url, 'DELETE'); },
 };
 
+let lastToast = '';
+let lastToastAt = 0;
+
 const state = {
   env: null, projects: [], current: null, snapshots: [], sections: [], logs: [],
   tab: 'board', stage: null, percent: 0, stageText: '等待开始', busy: false, es: null,
@@ -340,21 +343,9 @@ async function refreshProjects() {
   $$('#projList .proj-del').forEach((btn) => {
     btn.onclick = async (e) => {
       e.stopPropagation();
+      if (!armConfirm(btn, '再点一次')) return; // 第一次点只是"武装"，第二次才删
       const id = btn.dataset.del;
-      const item = state.projects.find((p) => p.id === id);
-      const nm = item?.title || item?.input || id;
-      if (!confirm(`删除任务「${nm}」？\n（视频、笔记、成稿都会一并删掉，不能恢复）`)) return;
-      try {
-        await api.del(`/api/projects/${id}`);
-        toast('已删除', 'ok');
-        if (state.current?.id === id) {
-          state.current = null;
-          switchView('home');
-        }
-        refreshProjects();
-      } catch (err) {
-        toast('删除失败：' + err.message, 'err');
-      }
+      await doDeleteProject(id, btn);
     };
   });
 }
@@ -821,6 +812,49 @@ function normalizeInput(raw) {
     url = u.toString().replace(/\?$/, '');
   } catch {}
   return url;
+}
+
+/**
+ * 删除任务：不用浏览器原生 confirm（它被浏览器屏蔽后永远返回 false，
+ * 点了就像"没反应"）。改成按钮就地变成「确认删除？」，再点一次才真删。
+ */
+function armConfirm(btn, hint) {
+  if (btn.dataset.armed === '1') return true;
+  const old = btn.textContent;
+  btn.dataset.armed = '1';
+  btn.textContent = hint || '确认删除？';
+  btn.classList.add('danger');
+  clearTimeout(Number(btn.dataset.timer || 0));
+  btn.dataset.timer = String(
+    setTimeout(() => {
+      btn.dataset.armed = '0';
+      btn.textContent = old;
+      btn.classList.remove('danger');
+    }, 4000),
+  );
+  return false;
+}
+
+function disarmDelete(btn, old) {
+  btn.dataset.armed = '0';
+  if (old) btn.textContent = old;
+  btn.classList.remove('danger');
+}
+
+async function doDeleteProject(id, btn) {
+  try {
+    await api.del('/api/projects/' + id);
+    toast('已删除', 'ok');
+    if (state.current?.id === id) {
+      state.current = null;
+      switchView('home');
+    }
+    await refreshProjects();
+  } catch (e) {
+    toast('删除失败：' + e.message, 'err');
+  } finally {
+    disarmDelete(btn, '删除');
+  }
 }
 
 /* ─────────────── 批量选集 ─────────────── */
@@ -2245,12 +2279,21 @@ function applyEvent(ev, replay = false) {
       toast('排版已更新', 'ok');
       loadProjectFresh();
       break;
-    case 'failed':
-      addLog(`❌ ${ev.message}`, 'error');
-      setBar(state.percent, '已中断：' + ev.message);
-      toast(ev.message, 'err');
+    case 'failed': {
+      // 中断类的报错原文很晦涩（"The operation was aborted"），翻译成人话；
+      // 同一句话短时间内只弹一次，避免刷屏
+      const raw = String(ev.message || '处理失败');
+      const msg = /aborted|abort/i.test(raw) ? '任务被中断（多半是程序退出或点了取消）' : raw;
+      addLog(`❌ ${msg}`, 'error');
+      setBar(state.percent, '已中断：' + msg);
+      if (lastToast !== msg || Date.now() - lastToastAt > 8000) {
+        toast(msg, 'err');
+        lastToast = msg;
+        lastToastAt = Date.now();
+      }
       loadProjectFresh();
       break;
+    }
     case 'install-progress':
       state._resProgress = { ...(state._resProgress || {}), [ev.id]: ev };
       renderResList(state._resProgress);
@@ -2500,7 +2543,7 @@ function bind() {
   };
   $('#btnReCapture').onclick = async () => {
     if (!state.current) return;
-    if (!confirm('会用当前的抓拍策略重新扫描画面并重新识别板书（会再次调用视觉模型，耗时几分钟）。继续？')) return;
+    if (!armConfirm($('#btnReCapture'), '再点一次开始')) return;
     try {
       await api.post(`/api/projects/${state.current.id}/run`, { force: { visual: true, read: true, think: true, render: true } });
       state.current.running = true; renderProjectHead();
@@ -2517,9 +2560,9 @@ function bind() {
   };
   $('#btnDelete').onclick = async () => {
     if (!state.current) return;
-    if (!confirm('确定删除这个任务？板书截图与已生成的 PDF 都会被删除。')) return;
-    await api.del('/api/projects/' + state.current.id);
-    state.current = null; switchView('home'); refreshProjects(); toast('已删除');
+    const btn = $('#btnDelete');
+    if (!armDelete(btn, '再点一次确认')) return;
+    await doDeleteProject(state.current.id, btn);
   };
   $('#btnClearLog').onclick = () => { $('#logs').textContent = ''; state.logs = []; };
 
@@ -2527,7 +2570,7 @@ function bind() {
   $('#btnAiClose').onclick = () => aiToggle(false);
   $('#aiRail').onclick = () => aiToggle(true);
   $('#btnAiClear').onclick = async () => {
-    if (!confirm('清空这个任务的 AI 对话记录？')) return;
+    if (!armConfirm($('#btnAiClear'), '再点一次清空')) return;
     $('#aiThread').innerHTML = '<div class="ai-empty" id="aiEmpty">对话已清空。</div>';
     try { await api.post(`/api/projects/${state.current.id}/chat/clear`, {}); } catch {}
   };
@@ -2655,7 +2698,7 @@ function bind() {
 
   // AI 补充
   $('#btnSupp').onclick = () => runSupplements(false);
-  $('#btnSuppRegen').onclick = () => { if (confirm('重新生成会覆盖现在的补充内容，继续？')) runSupplements(true); };
+  $('#btnSuppRegen').onclick = () => { if (armConfirm($('#btnSuppRegen'), '再点一次重生成')) runSupplements(true); };
   $('#linkSupp').onclick = () => activateTab('supp');
   $('#chkSuppOn').onchange = (e) => { supp.on = e.target.checked; drawMarginNotes(); };
   $('#previewFrame').addEventListener('load', () =>
