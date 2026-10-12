@@ -131,6 +131,12 @@ function pumpQueue() {
 }
 
 function startQueued(projectId, force = {}) {
+  // 同一个任务不允许被启动两次：两路并发跑同一个项目会互相覆盖 state
+  // （之前出现过 state 被写成只剩 id 和错误的空壳，任务就变成「未命名 / 出错」）
+  if (isRunning(projectId) || taskQueue.some((t) => t.projectId === projectId)) {
+    broadcast({ projectId, type: 'log', message: '这个任务已经在跑了，跳过重复启动' });
+    return;
+  }
   const st = queueState();
   if (st.active < st.max && !taskQueue.length) {
     activeTasks++;

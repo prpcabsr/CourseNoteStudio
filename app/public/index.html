@@ -312,38 +312,6 @@
         </div>
        </div><!-- /proj-main -->
 
-        <!-- ─────────── AI 问答面板（常驻右侧，可拖拽宽度、可收起） ─────────── -->
-        <div class="rs rs-ai" id="rsAi" title="拖动调整 AI 面板宽度"></div>
-        <aside class="ai-dock" id="aiDock">
-          <div class="ai-head">
-            <span class="ai-title">🤖 问 AI</span>
-            <span class="ai-engine" id="aiEngine"></span>
-            <span class="spacer"></span>
-            <button class="btn ghost icon-only" id="btnAiClear" title="清空对话">🗑</button>
-            <button class="btn ghost icon-only" id="btnAiClose" title="收起面板（阅读更宽）">⇥</button>
-          </div>
-
-          <div class="ai-tip">
-            在笔记里<b>划选文字</b>后<b>点右键 → 询问 AI</b>；板书图片右上角也有「问 AI」按钮。
-          </div>
-
-          <div class="ai-thread" id="aiThread">
-            <div class="ai-empty" id="aiEmpty">还没有对话。<br>选一段笔记内容，再问它「这是什么意思」「帮我推导一下」。</div>
-          </div>
-
-          <div class="ai-compose">
-            <div class="ai-chips" id="aiChips"></div>
-            <div class="ai-input-row">
-              <textarea id="aiInput" class="input" rows="2" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
-              <button class="btn primary" id="btnAiSend" title="发送">发送</button>
-            </div>
-            <div class="ai-actions">
-              <span class="tiny" id="aiRoute">选中的文字 → 文本模型；带图片 → 视觉模型</span>
-            </div>
-          </div>
-        </aside>
-        <button class="ai-rail hidden" id="aiRail" title="展开 AI 问答面板">🤖<span>问 AI</span></button>
-
         <!-- 全屏预览：右边一条窄边可以滑出 AI 问答 -->
         <div class="fs-overlay hidden" id="fsOverlay">
           <div class="fs-head">
@@ -385,6 +353,38 @@
         </div>
       </section>
     </main>
+
+  <!-- ─────────── AI 问答面板（常驻右侧，可拖拽宽度、可收起） ─────────── -->
+  <div class="rs rs-ai" id="rsAi" title="拖动调整 AI 面板宽度"></div>
+  <aside class="ai-dock" id="aiDock">
+  <div class="ai-head">
+  <span class="ai-title">🤖 问 AI</span>
+  <span class="ai-engine" id="aiEngine"></span>
+  <span class="spacer"></span>
+  <button class="btn ghost icon-only" id="btnAiClear" title="清空对话">🗑</button>
+  <button class="btn ghost icon-only" id="btnAiClose" title="收起面板（阅读更宽）">⇥</button>
+  </div>
+
+  <div class="ai-tip">
+  在笔记里<b>划选文字</b>后<b>点右键 → 询问 AI</b>；板书图片右上角也有「问 AI」按钮。
+  </div>
+
+  <div class="ai-thread" id="aiThread">
+  <div class="ai-empty" id="aiEmpty">还没有对话。<br>选一段笔记内容，再问它「这是什么意思」「帮我推导一下」。</div>
+  </div>
+
+  <div class="ai-compose">
+  <div class="ai-chips" id="aiChips"></div>
+  <div class="ai-input-row">
+  <textarea id="aiInput" class="input" rows="2" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+  <button class="btn primary" id="btnAiSend" title="发送">发送</button>
+  </div>
+  <div class="ai-actions">
+  <span class="tiny" id="aiRoute">选中的文字 → 文本模型；带图片 → 视觉模型</span>
+  </div>
+  </div>
+  </aside>
+  <button class="ai-rail hidden" id="aiRail" title="展开 AI 问答面板">🤖<span>问 AI</span></button>
   </div>
 </div>
 

@@ -563,6 +563,16 @@ a { color: var(--accent); text-decoration: none; }
   font-size: 12px; color: var(--text-3); line-height: 1.7;
 }
 
+/* 侧栏任务项上的删除按钮（悬停才出现） */
+.proj-item { position: relative; }
+.proj-del {
+  position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; padding: 0;
+  border: none; border-radius: 5px; background: transparent; color: var(--text-3);
+  cursor: pointer; font-size: 12px; line-height: 1; opacity: 0; transition: .15s;
+}
+.proj-item:hover .proj-del { opacity: 1; }
+.proj-del:hover { background: rgba(210, 31, 31, .12); color: #d21f1f; }
+
 /* 粘贴分享文案后的小提示 */
 .clip-hint { color: var(--ok, #1a7f37); margin-top: 6px; }
 .clip-hint::before { content: '✓ '; }

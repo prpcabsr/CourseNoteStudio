@@ -330,11 +330,33 @@ async function refreshProjects() {
     // 本地文件只显示文件名，链接显示标题
     const name = /^[a-zA-Z]:\\|^\\\\|^\//.test(raw) ? raw.split(/[\\/]/).pop().replace(/\.[a-z0-9]{2,4}$/i, '') : raw;
     return `<div class="proj-item ${state.current?.id === p.id ? 'active' : ''}" data-id="${p.id}" title="${esc(raw)}">
+      <button class="proj-del" data-del="${p.id}" title="删除这个任务">✕</button>
       <div class="t">${esc(name)}</div>
       <div class="m"><span class="st ${st}">${label}</span>${p.hasPdf ? '<span>📄 PDF</span>' : ''}</div>
     </div>`;
   }).join('');
-  $$('#projList .proj-item').forEach((el) => el.onclick = () => openProject(el.dataset.id));
+  $$('#projList .proj-item').forEach((el) => (el.onclick = () => openProject(el.dataset.id)));
+  // 侧栏里直接删任务：出错的、建错了的都能随手清掉，不用先打开它
+  $$('#projList .proj-del').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.del;
+      const item = state.projects.find((p) => p.id === id);
+      const nm = item?.title || item?.input || id;
+      if (!confirm(`删除任务「${nm}」？\n（视频、笔记、成稿都会一并删掉，不能恢复）`)) return;
+      try {
+        await api.del(`/api/projects/${id}`);
+        toast('已删除', 'ok');
+        if (state.current?.id === id) {
+          state.current = null;
+          switchView('home');
+        }
+        refreshProjects();
+      } catch (err) {
+        toast('删除失败：' + err.message, 'err');
+      }
+    };
+  });
 }
 
 const STAGE_LABEL = { created: '待开始', prepare: '获取视频', audio: '听懂课程', visual: '追踪板书', read: '识别板书', think: '组织笔记', render: '排版出稿', done: '已完成' };

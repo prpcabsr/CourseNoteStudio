@@ -52,7 +52,20 @@ export function saveState(id, state) {
   const p = projectPaths(id);
   state.updatedAt = new Date().toISOString();
   fs.mkdirSync(p.dir, { recursive: true });
-  fs.writeFileSync(p.state, JSON.stringify(state, null, 2), 'utf8');
+  // 原子写：先写临时文件再改名。直接 writeFileSync 时，
+  // 另一个并发读（例如同一任务被启动两次、或前端轮询）可能读到写了一半的 JSON，
+  // JSON.parse 失败后 patchState 会把 state 覆盖成一个只剩 id 和错误的空壳
+  // （之前就出现过「未命名 / 出错」且删不掉的任务）。
+  const tmp = p.state + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  try {
+    fs.renameSync(tmp, p.state);
+  } catch {
+    fs.writeFileSync(p.state, JSON.stringify(state, null, 2), 'utf8');
+    try {
+      fs.unlinkSync(tmp);
+    } catch {}
+  }
   return state;
 }
 
