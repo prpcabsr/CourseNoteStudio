@@ -814,10 +814,25 @@ function normalizeInput(raw) {
   return url;
 }
 
-/**
- * 删除任务：不用浏览器原生 confirm（它被浏览器屏蔽后永远返回 false，
- * 点了就像"没反应"）。改成按钮就地变成「确认删除？」，再点一次才真删。
- */
+/* ─────────────── 版本检查（改了代码后提示刷新） ─────────────── */
+let myBuild = '';
+
+async function checkBuild() {
+  try {
+    const r = await fetch('/api/life');
+    const j = await r.json();
+    if (!j.build) return;
+    if (!myBuild) {
+      myBuild = j.build;
+      return;
+    }
+    if (j.build !== myBuild) {
+      $('#verBanner')?.classList.remove('hidden');
+    }
+  } catch {}
+}
+
+/* ─────────────── 删除任务 ─────────────── */
 function armConfirm(btn, hint) {
   if (btn.dataset.armed === '1') return true;
   const old = btn.textContent;
@@ -2565,6 +2580,11 @@ function bind() {
     await doDeleteProject(state.current.id, btn);
   };
   $('#btnClearLog').onclick = () => { $('#logs').textContent = ''; state.logs = []; };
+
+  // 版本检查：改了代码后标签页里的脚本不会自己更新，提示用户刷新
+  checkBuild();
+  setInterval(checkBuild, 20000);
+  $('#verReload').onclick = () => location.reload();
 
   // AI 面板：常驻右栏，可收起
   $('#btnAiClose').onclick = () => aiToggle(false);

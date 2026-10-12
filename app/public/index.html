@@ -11,6 +11,12 @@
 <body>
 <div id="app">
 
+  <!-- 页面里的脚本是旧版本时提示刷新（改了代码后浏览器标签页不会自己更新） -->
+  <div class="ver-banner hidden" id="verBanner">
+    <span>程序刚更新过，你现在看到的还是旧版本界面。</span>
+    <button class="btn small primary" id="verReload">刷新页面</button>
+  </div>
+
   <!-- ─────────────── 顶栏 ─────────────── -->
   <header class="topbar">
     <div class="brand">

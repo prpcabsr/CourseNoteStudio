@@ -563,6 +563,14 @@ a { color: var(--accent); text-decoration: none; }
   font-size: 12px; color: var(--text-3); line-height: 1.7;
 }
 
+/* 发现新版本时的提示条 */
+.ver-banner {
+  position: fixed; left: 50%; transform: translateX(-50%); top: 70px; z-index: 60;
+  display: flex; align-items: center; gap: 12px; padding: 9px 14px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
+  box-shadow: 0 12px 30px -12px rgba(20, 40, 80, .35); font-size: 13px;
+}
+
 /* 侧栏任务项上的删除按钮（悬停才出现） */
 .proj-item { position: relative; }
 .proj-del {

@@ -348,7 +348,14 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
       if (p === '/api/status') return send(res, 200, environmentStatus());
       // 诊断用：自动退出计时状态
       if (p === '/api/life') {
+        // build：前端用它判断「页面里的脚本是不是旧的」——
+        // 改了代码之后浏览器标签页里的 JS 不会自己更新，用户会以为改了没用。
+        let build = '';
+        try {
+          build = String(fs.statSync(path.join(PUBLIC_DIR, 'app.js')).mtimeMs);
+        } catch {}
         return send(res, 200, {
+          build,
           autoClose: life.autoClose,
           subscribers: subscribers.size,
           lastClientAt: life.lastClientAt,
