@@ -81,9 +81,29 @@ function restoreMath(html, store) {
   });
 }
 
+/**
+ * 把「跨行的 $$ … $$」合并成一行。
+ *
+ * 模型经常这么写（很标准的 LaTeX 习惯）：
+ *     $$
+ *     s+t=\xi,\qquad \frac{t}{s}=\eta
+ *     $$
+ * 而公式保护与渲染是按行做的：`$$` 单独一行会变成一个空公式，
+ * 中间那行就变成普通文字 —— 用户看到的是裸 LaTeX 源码。
+ * 这里先规整成单行 `$$…$$`，后面按行处理就没问题了。
+ */
+export function joinDisplayMath(md) {
+  return String(md ?? '').replace(
+    // 所有 $$…$$（含跨行）都压成一行：$$ 单独一行、或 $$ 后换行、
+    // 或中间有换行的都算
+    /\$\$([\s\S]*?)\$\$/g,
+    (_, body) => `$$${String(body).replace(/\s*\r?\n\s*/g, ' ').trim()}$$`,
+  );
+}
+
 export function mdToHtml(md) {
   if (!md) return '';
-  const { out, store } = protectMath(String(md));
+  const { out, store } = protectMath(joinDisplayMath(md));
   const html = marked.parse(out, { gfm: true, breaks: false });
   return restoreMath(html, store);
 }

@@ -35,6 +35,8 @@
     "pdf:pages": "node tests/pdf-render.mjs",
     "test:search": "node tests/search-check.mjs",
     "test:supplement": "node tests/supplement-check.mjs",
+    "test:render": "node tests/notes-render-check.mjs",
+    "rerender": "node app/rerender-all.mjs",
     "test:json": "node tests/json-check.mjs",
     "test:ui": "node tests/ui-check.mjs",
     "test:grid": "node tests/grid-check.mjs",

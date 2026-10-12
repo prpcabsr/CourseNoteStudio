@@ -103,7 +103,14 @@ export async function runPipeline({ projectId, onEvent = () => {}, force = {} })
   };
 
   const markStage = (id, status, extra = {}) => {
-    patchState(projectId, { stage: id, stages: { [id]: { status, at: new Date().toISOString(), ...extra } } });
+    // 「当前工序」只在**开始做**某道工序（running）时才往前推。
+    // 标记 done 不能把 stage 改回这道工序 —— 否则流水线最后一步
+    // markStage('render','done') 会把刚写好的 stage:'done' 覆盖回 'render'，
+    // 界面上就一直显示「排版出稿」而不是「已完成」（之前就是这样）。
+    const cur = loadState(projectId) || {};
+    const patch = { stages: { [id]: { status, at: new Date().toISOString(), ...extra } } };
+    if (status === 'running' || cur.stage !== 'done') patch.stage = id;
+    patchState(projectId, patch);
     emit({ type: 'stage', stage: id, status, ...extra });
   };
 
@@ -530,6 +537,30 @@ export async function renderProject({ projectId, onEvent = () => {}, docIn, medi
       onEvent({ type: 'log', level: 'error', message: `PDF 生成失败：${e.message}（HTML 已生成，可用浏览器打印）` });
     }
   }
+  // ── 出稿自检：公式有没有变成源码 ──
+  // 用户提过「渲染有时候有问题（公式显示成源码）」。这里每次出稿都自检一次，
+  // 有问题直接写进日志（黄色告警），不用等用户发现。
+  try {
+    const htmlText = fs.readFileSync(htmlPath, 'utf8');
+    const stripped = htmlText
+      .replace(/<math[\s\S]*?<\/math>/g, '')
+      .replace(/<annotation[\s\S]*?<\/annotation>/g, '')
+      .replace(/<span class="katex[\s\S]*?<\/span><\/span>/g, '')
+      .replace(/<style[\s\S]*?<\/style>/g, '')
+      .replace(/<script[\s\S]*?<\/script>/g, '');
+    const leaked = [...new Set([...stripped.matchAll(/\\[a-zA-Z]{2,}/g)].map((m) => m[0]))];
+    const kerr = (htmlText.match(/katex-error/g) || []).length;
+    if (leaked.length || kerr) {
+      onEvent({
+        type: 'log',
+        level: 'warn',
+        message: `出稿自检：发现 ${leaked.length} 种未排版的公式写法${kerr ? `、${kerr} 处排版报错` : ''}（${leaked.slice(0, 4).join(' ')}）—— 公式可能显示成源码，请反馈`,
+      });
+    } else {
+      onEvent({ type: 'log', message: '出稿自检：公式与排版正常 ✓' });
+    }
+  } catch {}
+
   patchState(projectId, { stage: 'done', output: { html: htmlPath, md: mdPath, pdf: pdfPath, docTitle: doc.title } });
   return { pdfPath, htmlPath, mdPath, doc };
 }
