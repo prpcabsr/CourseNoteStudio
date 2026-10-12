@@ -579,6 +579,8 @@ function aiToggle(open) {
   $('#aiDock').classList.toggle('collapsed', !next);
   $('#rsAi').classList.toggle('hidden', !next);
   $('#aiRail').classList.toggle('hidden', next);
+  // 面板是 fixed 定位，主区要主动让出右边距（见 style.css 的 body.ai-open）
+  document.body.classList.toggle('ai-open', next);
   localStorage.setItem('cns-ai-open', next ? '1' : '0');
   if (next) setTimeout(() => $('#aiInput').focus(), 50);
 }

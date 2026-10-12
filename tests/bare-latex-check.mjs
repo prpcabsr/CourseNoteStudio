@@ -14,6 +14,16 @@ function pickProject() {
   const candidates = fs
     .readdirSync(PROJ_DIR)
     .filter((d) => fs.existsSync(path.join(PROJ_DIR, d, 'work', 'doc.json')))
+    // 只挑「已经跑完」的任务：正在跑的任务成稿还没写完，
+    // 里面的公式可能只写了一半，检查它没有意义（之前误报过）
+    .filter((d) => {
+      try {
+        const st = JSON.parse(fs.readFileSync(path.join(PROJ_DIR, d, 'state.json'), 'utf8'));
+        return st.stage === 'done' && fs.existsSync(path.join(PROJ_DIR, d, 'out', 'notes.html'));
+      } catch {
+        return false;
+      }
+    })
     .sort();
   return candidates.pop() || null;
 }

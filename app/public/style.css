@@ -215,12 +215,19 @@ a { color: var(--accent); text-decoration: none; }
 /* ── AI 问答面板（常驻右栏） ── */
 .btn.aibtn { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); background: var(--accent-soft); }
 .ai-dock {
-  flex: 0 0 var(--ai-w, 400px); width: var(--ai-w, 400px); height: 100%;
+  /* 固定贴在右栏：不依赖它在 DOM 里的位置。
+     （历史遗留的标签结构里，这块会被挤到 .body 之外，于是掉到页面左下角） */
+  position: fixed; right: 0; top: 62px; bottom: 0; z-index: 24;
+  flex: 0 0 var(--ai-w, 400px); width: var(--ai-w, 400px);
   display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line);
 }
 .ai-dock.collapsed { display: none; }
+/* 面板展开时，主区右边留出等宽空白，避免被面板压住 */
+body.ai-open .main { margin-right: var(--ai-w, 400px); }
 .ai-rail {
-  flex: 0 0 42px; width: 42px; background: var(--panel); border: none; border-left: 1px solid var(--line);
+  /* 同样固定在右边，保证永远贴右边，不会跑到左下角 */
+  position: fixed; right: 0; top: 62px; bottom: 0; z-index: 25; flex: none;
+  width: 42px; background: var(--panel); border: none; border-left: 1px solid var(--line);
   color: var(--accent); cursor: pointer; font-size: 17px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 8px; font-family: inherit;
 }
