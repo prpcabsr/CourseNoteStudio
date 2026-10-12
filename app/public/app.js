@@ -343,9 +343,14 @@ async function refreshProjects() {
   $$('#projList .proj-del').forEach((btn) => {
     btn.onclick = async (e) => {
       e.stopPropagation();
-      if (!armConfirm(btn, '再点一次')) return; // 第一次点只是"武装"，第二次才删
       const id = btn.dataset.del;
-      await doDeleteProject(id, btn);
+      const item = state.projects.find((p) => p.id === id);
+      const ok = await askConfirm({
+        title: '删除这个任务？',
+        text: `「${esc(item?.title || item?.input || id)}」<br>视频、笔记与成稿都会被删掉，<b>不能恢复</b>。`,
+        yesText: '删除',
+      });
+      if (ok) await doDeleteProject(id, btn);
     };
   });
 }
@@ -812,6 +817,36 @@ function normalizeInput(raw) {
     url = u.toString().replace(/\?$/, '');
   } catch {}
   return url;
+}
+
+/**
+ * 通用确认弹窗。**不用浏览器原生 confirm** —— 页面弹出过几次对话框后，
+ * 浏览器会显示「阻止此页面创建更多对话框」，之后 confirm() 永远返回 false，
+ * 用户点删除就完全没有反应（数据其实没删）。自己画一个就不会有这个坑，
+ * 而且提示文字能写清楚、按钮不会自己消失。
+ */
+function askConfirm({ title = '确认操作', text = '', yesText = '确定', danger = true } = {}) {
+  return new Promise((resolve) => {
+    const mask = $('#okMask');
+    $('#okTitle').textContent = title;
+    $('#okText').innerHTML = text;
+    const yes = $('#okYes');
+    yes.textContent = yesText;
+    yes.classList.toggle('danger', !!danger);
+    mask.classList.remove('hidden');
+    const done = (v) => {
+      mask.classList.add('hidden');
+      yes.onclick = null;
+      $('#okNo').onclick = null;
+      mask.onclick = null;
+      resolve(v);
+    };
+    yes.onclick = () => done(true);
+    $('#okNo').onclick = () => done(false);
+    mask.onclick = (e) => {
+      if (e.target === mask) done(false);
+    };
+  });
 }
 
 /* ─────────────── 版本检查（改了代码后提示刷新） ─────────────── */
@@ -2575,9 +2610,14 @@ function bind() {
   };
   $('#btnDelete').onclick = async () => {
     if (!state.current) return;
-    const btn = $('#btnDelete');
-    if (!armDelete(btn, '再点一次确认')) return;
-    await doDeleteProject(state.current.id, btn);
+    const p = state.current;
+    const ok = await askConfirm({
+      title: '删除这个任务？',
+      text: `「${esc(p.title || p.input || p.id)}」<br>视频、板书截图、笔记与已生成的 PDF 都会被删掉，<b>不能恢复</b>。`,
+      yesText: '删除',
+    });
+    if (!ok) return;
+    await doDeleteProject(p.id, null);
   };
   $('#btnClearLog').onclick = () => { $('#logs').textContent = ''; state.logs = []; };
 
@@ -2585,6 +2625,22 @@ function bind() {
   checkBuild();
   setInterval(checkBuild, 20000);
   $('#verReload').onclick = () => location.reload();
+
+  // 兜底：任何没被捕获的脚本错误都弹出来。
+  // 之前「点删除没反应」就是一个函数名写错导致点击时静默抛异常，
+  // 界面上完全没有提示，只能靠猜。有了这个，类似问题一眼就能看到。
+  window.addEventListener('error', (e) => {
+    const msg = e?.message || '脚本出错';
+    if (/ResizeObserver/.test(msg)) return; // 无关紧要的浏览器噪音
+    addLog(`脚本错误：${msg}（${String(e?.filename || '').split('/').pop()}:${e?.lineno || 0}）`, 'error');
+    toast('界面脚本出错：' + msg, 'err');
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const msg = e?.reason?.message || String(e?.reason || '未知');
+    if (/aborted|abort/i.test(msg)) return; // 中断已单独处理
+    addLog(`未处理的错误：${msg}`, 'error');
+    toast('操作失败：' + msg, 'err');
+  });
 
   // AI 面板：常驻右栏，可收起
   $('#btnAiClose').onclick = () => aiToggle(false);

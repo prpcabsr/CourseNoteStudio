@@ -10,6 +10,13 @@ const css = fs.readFileSync(path.join(ROOT, 'app', 'public', 'style.css'), 'utf8
 const server = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'server.mjs'), 'utf8');
 const pipeline = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'pipeline.mjs'), 'utf8');
 
+/** 去掉注释，避免注释里的字样被当成代码（之前误报过） */
+function stripComments(src) {
+  return String(src)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}
+
 const checks = [
   ['导出 PDF 按钮', html.includes('id="btnExportPdf"')],
   ['全屏按钮固定在预览右上角', html.includes('id="btnPreviewFs"') && css.includes('.preview-fs')],
@@ -55,7 +62,10 @@ const checks = [
   ['批量选集走后端接口（B 站分P接口）', server.includes("'/api/parts'") && server.includes('listParts')],
   ['批量创建任务走队列', server.includes("'/api/projects/batch'") && server.includes('startQueued(c.id')],
   ['选集支持筛选/全选/反选', js.includes('function filterParts') && html.includes('id="partsInvert"')],
-  ['删除不用原生 confirm（会被浏览器屏蔽）', js.includes('function armConfirm') && !/\bconfirm\(/.test(js)],
+  ['删除不用原生 confirm（会被浏览器屏蔽）', js.includes('function askConfirm') && !/\bconfirm\(/.test(stripComments(js))],
+  ['确认弹窗有自己的 DOM（不会自己消失）', html.includes('id="okMask"') && js.includes('askConfirm')],
+  ['有全局脚本错误兜底提示', js.includes("addEventListener('error'") && js.includes('界面脚本出错')],
+  ['页面里调用的函数都有定义（防改名漏改）', !/(?<!dis)\barmDelete\(/.test(js)],
   ['侧栏任务可直接删除', js.includes('proj-del') && js.includes('function doDeleteProject')],
   ['中断报错翻译成人话且不刷屏', js.includes('任务被中断') && js.includes('lastToast !== msg')],
   ['自动退出会等任务跑完（含排队）', server.includes('activeTasks > 0 || taskQueue.length > 0')],

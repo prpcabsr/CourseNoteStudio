@@ -394,6 +394,19 @@
   </div>
 </div>
 
+<!-- ─────────────── 通用确认弹窗（不用浏览器原生 confirm） ─────────────── -->
+<div class="modal-mask hidden" id="okMask">
+  <div class="modal" id="okModal">
+    <div class="modal-head"><b id="okTitle">确认操作</b></div>
+    <div class="modal-body"><p id="okText" style="font-size:13.5px;line-height:1.8"></p></div>
+    <div class="modal-foot">
+      <span class="spacer"></span>
+      <button class="btn" id="okNo">取消</button>
+      <button class="btn primary" id="okYes">确定</button>
+    </div>
+  </div>
+</div>
+
 <!-- ─────────────── 批量选集 ─────────────── -->
 <div class="modal-mask hidden" id="partsMask">
   <div class="modal wide" id="partsModal">
