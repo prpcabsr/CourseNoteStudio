@@ -153,31 +153,47 @@ export async function downloadVideo({ url, outDir, quality = '1080', cookiesFrom
   args.push(url);
 
   let lastLine = '';
-  const r = await run(findYtDlp(), args, {
-    signal,
-    timeoutMs: 1000 * 60 * 60 * 3,
-    onLine: (line) => {
-      if (line === lastLine) return;
-      lastLine = line;
-      const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)(\w+)(?:\s+at\s+(\S+))?/);
-      if (m) {
-        onEvent({
-          type: 'download-progress',
-          percent: Number(m[1]),
-          size: `${m[2]}${m[3]}`,
-          speed: m[4] || '',
-          line,
-        });
-      } else if (/\[(Merger|Fixup|ExtractAudio|Metadata)\]/.test(line) || /Destination|has already been downloaded|Deleting original/i.test(line)) {
-        onEvent({ type: 'log', message: line.replace(/^\[[^\]]+\]\s*/, '') });
-      } else if (/ERROR/i.test(line)) {
-        onEvent({ type: 'log', level: 'error', message: line });
-      }
-    },
-  });
+  // 批量下课时 B 站会限流，报的错是「No video formats found!」，其实过一会儿就能下。
+  // 这类临时错误自动重试几次，别让用户看到任务直接失败。
+  const TRANSIENT = /no video formats|http error 4\d\d|timed out|connection|temporarily|rate.?limit|unable to download/i;
+  let r = null;
+  let lastErr = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    r = await run(findYtDlp(), args, {
+      signal,
+      timeoutMs: 1000 * 60 * 60 * 3,
+      onLine: (line) => {
+        if (line === lastLine) return;
+        lastLine = line;
+        const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)(\w+)(?:\s+at\s+(\S+))?/);
+        if (m) {
+          onEvent({
+            type: 'download-progress',
+            percent: Number(m[1]),
+            size: `${m[2]}${m[3]}`,
+            speed: m[4] || '',
+            line,
+          });
+        } else if (/\[(Merger|Fixup|ExtractAudio|Metadata)\]/.test(line) || /Destination|has already been downloaded|Deleting original/i.test(line)) {
+          onEvent({ type: 'log', message: line.replace(/^\[[^\]]+\]\s*/, '') });
+        } else if (/ERROR/i.test(line)) {
+          onEvent({ type: 'log', level: 'error', message: line });
+        }
+      },
+    });
+    if (r.code === 0) break;
+    lastErr = (r.stderr || '').split('\n').filter((l) => /ERROR/i.test(l)).join(' ').slice(0, 400);
+    if (attempt < 3 && TRANSIENT.test(lastErr)) {
+      const wait = attempt * 8;
+      onEvent({ type: 'log', level: 'warn', message: `下载失败（${lastErr.slice(0, 90)}），${wait} 秒后自动重试（第 ${attempt + 1}/3 次）` });
+      await new Promise((res) => setTimeout(res, wait * 1000));
+      if (signal?.aborted) throw new Error('已取消');
+      continue;
+    }
+    break;
+  }
   if (r.code !== 0) {
-    const err = (r.stderr || '').split('\n').filter((l) => /ERROR/i.test(l)).join(' ').slice(0, 400);
-    throw new Error(`视频下载失败：${err || r.stderr.slice(-300) || '未知错误'}`);
+    throw new Error(`视频下载失败：${lastErr || (r.stderr || '').slice(-300) || '未知错误'}`);
   }
   const printed = r.stdout
     .split(/\r?\n/)
