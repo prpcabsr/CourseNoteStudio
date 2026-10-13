@@ -570,6 +570,26 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
   font-size: 12px; color: var(--text-3); line-height: 1.7;
 }
 
+/* ── 我生成过的做题技巧（列表模式） ── */
+.sum-list { max-height: 62vh; overflow-y: auto; }
+.sum-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 8px 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+}
+.sum-row:hover { border-color: var(--accent); }
+.sum-row .sum-row-main { flex: 1 1 auto; min-width: 0; }
+.sum-row .sum-row-t { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+.sum-row .sum-row-m { font-size: 11.5px; color: var(--text-3); }
+.sum-row .sum-old {
+  font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  background: rgba(210, 31, 31, .08); color: #d21f1f; border: 1px solid rgba(210, 31, 31, .3);
+}
+.sum-row .sum-new {
+  font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  background: #eef9f1; color: #1a7f37; border: 1px solid rgba(26, 127, 55, .3);
+}
+.btn.block.sum-entry + .btn.block.sum-entry { margin-top: 8px; }
+
 /* ── 整章做题技巧：结构化套路卡片 ── */
 .sum-title { font-size: 22px; margin: 4px 0 8px; }
 .sum-covers { color: var(--text-2); font-size: 13px; margin-bottom: 14px; }
@@ -593,6 +613,13 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
 .sum-block ol, .sum-block ul { margin: 0 0 0 20px; }
 .sum-block li { margin: 2px 0; }
 .sum-ex { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
+.sum-ex-one { margin: 8px 0; padding: 8px 10px; background: var(--panel); border-radius: 7px; border: 1px solid var(--line); }
+.sum-ex-q { font-size: 13px; line-height: 1.8; }
+.sum-ex-s { font-size: 13px; line-height: 1.8; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.sum-ex-tag {
+  display: inline-block; font-size: 11px; padding: 1px 6px; margin-right: 6px; border-radius: 4px;
+  background: var(--bg-soft); color: var(--text-2); border: 1px solid var(--line); vertical-align: 1px;
+}
 .sum-pat-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .sum-practice { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
 .sum-practice-head { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; }

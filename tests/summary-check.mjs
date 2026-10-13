@@ -26,8 +26,12 @@ if (withSecs.length) {
     `章节条目字段完整（示例：${p.sections[0].index + 1}. ${p.sections[0].title}）`,
   );
   say(
-    !p.sections.some((s) => /\$/.test(s.title)),
-    '章节标题里的公式定界符已经去掉（界面上不该出现 $）',
+    p.sections.every((s) => typeof s.titleHtml === 'string' && s.titleHtml.length > 0),
+    '章节条目带渲染好的 titleHtml（标题里的公式不会露成源码）',
+  );
+  say(
+    p.sections.every((s) => !/\\[a-zA-Z]{2,}/.test(s.titleHtml) || s.titleHtml.includes('katex')),
+    'titleHtml 里没有裸露的 LaTeX 源码',
   );
 } else {
   console.log('· 没有已完成的任务，跳过章节检查');

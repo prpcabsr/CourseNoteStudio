@@ -13,7 +13,7 @@ import { callLlm } from './fusion.mjs';
 import { searchExact, searchAi, invalidateSearchCache } from './search.mjs';
 import { generateSupplements, loadSupplements } from './supplement.mjs';
 import { auditNotes, loadAudit } from './audit.mjs';
-import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice } from './summary.mjs';
+import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice, deleteSummary } from './summary.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -481,6 +481,14 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
         } catch (e) {
           return send(res, 500, { error: e.message });
         }
+      }
+      if (p.startsWith('/api/summary/') && req.method === 'DELETE') {
+        // 删除一份做题技巧（用户要求能删）
+        const id = p.slice('/api/summary/'.length);
+        const okDel = deleteSummary(id);
+        if (!okDel) return send(res, 404, { error: 'not found' });
+        broadcast({ type: 'log', message: `已删除做题技巧 ${id}` });
+        return send(res, 200, { ok: true });
       }
       if (p.startsWith('/api/summary/') && req.method === 'GET') {
         const one = loadSummary(p.slice('/api/summary/'.length));

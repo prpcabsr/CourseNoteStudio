@@ -51,6 +51,7 @@
       </div>
 
       <button class="btn block sum-entry" id="btnSummary" title="一章常分好几讲来讲，这里可以把同一章的多个任务/多节笔记圈起来，提炼成一份「做题技巧」手册">🧭 整章做题技巧（可跨任务多选）</button>
+      <button class="btn block sum-entry" id="btnSumList" title="专门存放已生成的做题技巧：可以打开查看、也可以删除">📚 我生成过的做题技巧<span class="badge hidden" id="badgeSum">0</span></button>
       <div class="proj-list" id="projList"></div>
       <div class="sidebar-foot">
         <div class="tiny">本地运行 · 视频不会上传</div>
@@ -445,12 +446,15 @@
       <button class="btn small ghost icon-only" id="sumClose" title="关闭">✕</button>
     </div>
     <div class="modal-body">
+      <div class="sum-list hidden" id="sumList"></div>
       <div class="sum-pick" id="sumPick"></div>
       <div class="sum-out hidden" id="sumOut"></div>
     </div>
     <div class="modal-foot">
       <span class="tiny" id="sumStatus"></span>
       <span class="spacer"></span>
+      <button class="btn small hidden" id="sumBack">← 返回列表</button>
+      <button class="btn small hidden" id="sumNew">＋ 生成新的</button>
       <a class="btn small hidden" id="sumDownload">下载 Markdown</a>
       <button class="btn small hidden" id="sumRegen">换个说法重生成</button>
       <button class="btn primary" id="sumGo">生成做题技巧</button>

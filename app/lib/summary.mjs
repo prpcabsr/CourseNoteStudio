@@ -14,7 +14,7 @@ import { DATA_DIR } from './paths.mjs';
 import { projectPaths } from './project.mjs';
 import { loadConfig, resolveLlmKey } from './config.mjs';
 import { callLlm } from './fusion.mjs';
-import { mdToHtml } from './render.mjs';
+import { mdToHtml, textToHtml, titleMath } from './render.mjs';
 import { readJson, writeJson } from './project.mjs';
 
 const DIR = path.join(DATA_DIR, 'summaries');
@@ -42,7 +42,11 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
       "distinguish": "和相似公式/相似套路怎么区分（没有就填空字符串）",
       "seq": [2, 3, 872],
       "examples": [
-        { "where": "第X讲 · 第N节", "text": "课程里出现的那道例题（保持原题表述，含题给条件与要求）" }
+        {
+          "where": "第X讲 · 第N节",
+          "text": "题目本身：已知条件 + 要求算什么（保留原题表述）",
+          "solution": "解题过程：关键步骤与最后结论（3~6 步，公式用 LaTeX；不要只写答案）"
+        }
       ],
       "orderNote": "这个套路在课程里首次出现在哪里（讲次 · 第几节 · 大致时间）"
     }
@@ -66,10 +70,13 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
    - 材料里凡是**出现过、能用这个套路解**的题，都要引进来 ——
      包括老师板书的例题、"举个例子"随堂算的题、习题课讲的题；
    - **每个套路至少给 1 道**；同一个套路在材料里有多道就都给（最多 2 道）；
-   - 引用时**保留原来的条件与要求的原意**（题号、参数、要求什么都写上），
-     可以精简成一句话，但**不要改变题意**；
-   - **绝对不要自己编题**；材料里真的**一道都没有**（整节只讲理论没例题）时才写 []。
-   - 宁可少分两个套路，也要把例题配齐。
+   - 每道例题必须写**两部分**：
+     text 字段 = **题目本身**（题号、已知条件、要求算什么，保留原意）；
+     solution 字段 = **解题过程**（先干什么、再干什么、用了哪个公式、最后结论是多少，
+     3~6 步，公式用 LaTeX）。**用户明确要求把解题过程也放在每个套路下面**，
+     所以不要只写题目、也不要只写答案；
+   - **绝对不要自己编题或编步骤**；材料里真的**一道都没有**（整节只讲理论没例题）时才写 []。
+   - 宁可少分两个套路，也要把例题（含解题过程）配齐。
 4. **sequence** 按课程顺序列出材料里每一节（材料标题里已给出讲次、节号、时间）。
 5. 数学公式一律 LaTeX；不要用 Unicode 上下标拼凑。
 6. 材料里没有的内容不要编。
@@ -222,7 +229,13 @@ export async function generateSummary({ picks, cfg = loadConfig(), onEvent = () 
       distinguish: String(p.distinguish || ''),
       seq: Array.isArray(p.seq) ? p.seq.map((x) => Number(x) || 0) : null,
       examples: Array.isArray(p.examples)
-        ? p.examples.map((e) => ({ where: String(e?.where || ''), text: String(e?.text || '') })).filter((e) => e.text)
+        ? p.examples
+            .map((e) => ({
+              where: String(e?.where || ''),
+              text: String(e?.text || ''),
+              solution: String(e?.solution || ''),
+            }))
+            .filter((e) => e.text || e.solution)
         : [],
       orderNote: String(p.orderNote || ''),
     }));
@@ -278,8 +291,14 @@ export async function generateSummary({ picks, cfg = loadConfig(), onEvent = () 
     markdown,
     html: mdToHtml(markdown),
   };
-  fs.mkdirSync(DIR, { recursive: true });
-  writeJson(path.join(DIR, id + '.json'), out);
+  try {
+    fs.mkdirSync(DIR, { recursive: true });
+    writeJson(path.join(DIR, id + '.json'), out);
+  } catch (e) {
+    // 落盘失败（磁盘满、目录只读等）不该让整份总结作废 —— 内容照样返回给界面看，
+    // 只是这次不会出现在「我生成过的做题技巧」列表里。
+    onEvent({ type: 'log', level: 'warn', message: `总结已生成，但保存到磁盘失败（${e.message}）—— 这次不会进历史列表` });
+  }
   onEvent({
     type: 'log',
     level: 'ok',
@@ -379,17 +398,32 @@ export function listSummaries() {
     .map((f) => {
       const d = readJson(path.join(DIR, f));
       if (!d) return null;
+      const title = String(d.plan?.title || '').trim() ||
+        String(d.markdown || '').split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '') || '（无标题）';
       return {
         id: d.id,
         at: d.at,
+        title,
         sources: d.sources || [],
         chars: String(d.markdown || '').length,
         patterns: (d.plan?.patterns || []).length,
-        firstLine: String(d.plan?.title || '').trim() || String(d.markdown || '').split('\n').find((l) => l.trim()) || '',
+        // isNew：结构化格式（有套路、有 AI 出题）；旧格式只能看 markdown
+        isNew: Array.isArray(d.plan?.patterns) && d.plan.patterns.length > 0,
+        firstLine: title,
       };
     })
     .filter(Boolean)
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+
+/** 删除一份总结（用户要求能删）。 */
+export function deleteSummary(id) {
+  const safe = String(id || '').replace(/[^\w-]/g, '');
+  if (!safe) return false;
+  const f = path.join(DIR, safe + '.json');
+  if (!fs.existsSync(f)) return false;
+  fs.rmSync(f, { force: true });
+  return true;
 }
 
 export function loadSummary(id) {
@@ -410,7 +444,10 @@ export function listPickable(projects) {
       createdAt: p.createdAt || '',
       sections: (doc?.sections || []).map((s) => ({
         index: s.index,
-        title: String(s.title || '').replace(/\$/g, ''),
+        // title 是纯文本（搜索/复制用），titleHtml 是排好版的（界面显示用，
+        // 否则标题里的 \dfrac{...} 会露成源码 —— 之前就露出来了）
+        title: String(s.title || ''),
+        titleHtml: textToHtml(titleMath(s.title), { inlineMath: true }),
         start: Number(s.start) || 0,
         time: Number(s.start) ? fmtTime(s.start) : '',
         chars: String(s.markdown || '').length,

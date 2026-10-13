@@ -1136,6 +1136,9 @@ let sumPickData = null;
 
 async function openSummary() {
   $('#sumMask').classList.remove('hidden');
+  $('#sumList').classList.add('hidden');
+  $('#sumBack').classList.remove('hidden');
+  $('#sumNew').classList.add('hidden');
   $('#sumOut').classList.add('hidden');
   $('#sumOut').innerHTML = '';
   $('#sumDownload').classList.add('hidden');
@@ -1168,7 +1171,7 @@ async function openSummary() {
         ${p.sections
           .map(
             (s) =>
-              `<label><input type="checkbox" class="sum-sec" value="${s.index}" ${p.projectId === cur ? 'checked' : ''}> ${s.index + 1}. ${esc(s.title)}</label>`,
+              `<label><input type="checkbox" class="sum-sec" value="${s.index}" ${p.projectId === cur ? 'checked' : ''}> ${s.index + 1}. ${s.titleHtml || esc(s.title)}</label>`,
           )
           .join('')}
       </div>
@@ -1183,6 +1186,7 @@ async function openSummary() {
   });
   $('#sumPick').querySelectorAll('.sum-sec').forEach((cb) => (cb.onchange = sumCount));
   sumCount();
+  renderMath($('#sumPick')); // 章节标题里的公式要排版，别露成 \dfrac{...} 源码
 }
 
 function sumCount() {
@@ -1205,6 +1209,115 @@ function collectPicks() {
     if (sections.length) picks.push({ projectId: el.dataset.pid, sections });
   });
   return picks;
+}
+
+/* ── 我生成过的做题技巧：列表 / 打开 / 删除 ── */
+
+/** 侧栏「📚 我生成过的做题技巧」：列出历史，可打开可删除。 */
+async function openSummaryList() {
+  $('#sumMask').classList.remove('hidden');
+  $('#sumPick').classList.add('hidden');
+  $('#sumOut').classList.add('hidden');
+  $('#sumDownload').classList.add('hidden');
+  $('#sumRegen').classList.add('hidden');
+  $('#sumGo').classList.add('hidden');
+  $('#sumBack').classList.add('hidden');
+  $('#sumNew').classList.remove('hidden');
+  const box = $('#sumList');
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="tiny">正在读取…</p>';
+  $('#sumStatus').textContent = '已生成的做题技巧都存在本机（data/summaries），可以随时打开或删除';
+  try {
+    const r = await api.get('/api/summary');
+    const items = r.items || [];
+    updateSumBadge(items.length);
+    if (!items.length) {
+      box.innerHTML =
+        '<p class="tiny">还没有生成过。点下面的「＋ 生成新的」，或者用侧栏的「🧭 整章做题技巧」。</p>';
+      return;
+    }
+    box.innerHTML = items
+      .map(
+        (s) => `<div class="sum-row" data-id="${esc(s.id)}">
+        <div class="sum-row-main">
+          <div class="sum-row-t">${esc(s.title || '（无标题）')} ${
+            s.isNew ? '<span class="sum-new">新版 · 可出题</span>' : '<span class="sum-old">旧版 · 无出题按钮</span>'
+          }</div>
+          <div class="sum-row-m">${new Date(s.at).toLocaleString('zh-CN', { hour12: false })} · ${
+            s.isNew ? `${s.patterns} 类套路` : `${Math.round((s.chars || 0) / 1000)} 千字`
+          } · 来源：${esc((s.sources || []).map((x) => x.title).join('、').slice(0, 60))}</div>
+        </div>
+        <button class="btn small" data-open="${esc(s.id)}">打开</button>
+        <button class="btn small ghost danger" data-del="${esc(s.id)}">删除</button>
+      </div>`,
+      )
+      .join('');
+    box.querySelectorAll('[data-open]').forEach((b) => {
+      b.onclick = () => openStoredSummary(b.dataset.open);
+    });
+    box.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        const t = b.closest('.sum-row').querySelector('.sum-row-t').textContent.replace(/新版.*|旧版.*/, '').trim();
+        const ok = await askConfirm({
+          title: '删除这份做题技巧？',
+          text: `「${esc(t)}」<br>删掉就没了（课堂笔记本身不受影响）。`,
+          yesText: '删除',
+        });
+        if (!ok) return;
+        try {
+          await api.del('/api/summary/' + b.dataset.del);
+          toast('已删除', 'ok');
+          openSummaryList();
+        } catch (e) {
+          toast('删除失败：' + e.message, 'err');
+        }
+      };
+    });
+  } catch (e) {
+    box.innerHTML = `<p class="tiny">读取失败：${esc(e.message)}</p>`;
+  }
+}
+
+function updateSumBadge(n) {
+  const b = $('#badgeSum');
+  if (!b) return;
+  b.textContent = String(n);
+  b.classList.toggle('hidden', !n);
+}
+
+/** 打开一份已经存下来的做题技巧。 */
+async function openStoredSummary(id) {
+  const box = $('#sumOut');
+  $('#sumList').classList.add('hidden');
+  $('#sumPick').classList.add('hidden');
+  $('#sumNew').classList.add('hidden');
+  $('#sumBack').classList.remove('hidden');
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="tiny">正在读取…</p>';
+  try {
+    const s = await api.get('/api/summary/' + id);
+    if (s.plan?.patterns?.length) {
+      renderSummaryPlan(s.plan, s.id);
+    } else {
+      // 旧格式：只有 markdown 渲染结果，没有套路卡片/AI 出题
+      box.innerHTML =
+        (s.html || '') +
+        '<p class="tiny" style="margin-top:14px">⚠️ 这是<b>旧版格式</b>（在我加「套路卡片 / 课程例题 / AI 出类似题目」之前生成的），所以看不到那些。想升级就点「＋ 生成新的」重新生成一份。</p>';
+      renderMath(box);
+    }
+    $('#sumDownload').classList.remove('hidden');
+    $('#sumDownload').onclick = () => {
+      const blob = new Blob([s.markdown || ''], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (s.plan?.title || '做题技巧') + '.md';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    $('#sumStatus').textContent = `生成于 ${new Date(s.at).toLocaleString('zh-CN', { hour12: false })}`;
+  } catch (e) {
+    box.innerHTML = `<p class="tiny">读取失败：${esc(e.message)}</p>`;
+  }
 }
 
 /* ─────────────── 整章做题技巧：结构化渲染（套路卡片 + 例题 + AI 出题） ─────────────── */
@@ -1245,9 +1358,16 @@ function renderSummaryPlan(plan, summaryId) {
       H.push('</ul></div>');
     }
     if (p.examples?.length) {
-      H.push('<div class="sum-block sum-ex"><b>课程里的例题</b><ul>');
-      for (const e of p.examples) H.push(`<li>${e.where ? `<span class="tiny">（${esc(e.where)}）</span> ` : ''}${esc(e.text)}</li>`);
-      H.push('</ul></div>');
+      H.push('<div class="sum-block sum-ex"><b>课程里的例题与解题过程</b>');
+      for (const e of p.examples) {
+        H.push('<div class="sum-ex-one">');
+        H.push(
+          `<div class="sum-ex-q">${e.where ? `<span class="tiny">（${esc(e.where)}）</span> ` : ''}<span class="sum-ex-tag">题目</span>${esc(e.text || '')}</div>`,
+        );
+        if (e.solution) H.push(`<div class="sum-ex-s"><span class="sum-ex-tag">解题过程</span>${esc(e.solution)}</div>`);
+        H.push('</div>');
+      }
+      H.push('</div>');
     }
     H.push(
       `<div class="sum-pat-actions"><button class="btn small primary" data-practice="${p.no}">🤖 AI 出类似题目</button>` +
@@ -2896,10 +3016,18 @@ function bind() {
   // 导出 PDF / 全屏预览 / 全屏里的 AI
   $('#btnExportPdf').onclick = exportPdf;
   $('#btnSummary').onclick = openSummary;
+  $('#btnSumList').onclick = openSummaryList;
+  $('#sumNew').onclick = openSummary;
+  $('#sumBack').onclick = openSummaryList;
   $('#sumClose').onclick = () => $('#sumMask').classList.add('hidden');
   $('#sumMask').onclick = (e) => {
     if (e.target === $('#sumMask')) $('#sumMask').classList.add('hidden');
   };
+  // 启动时把「我生成过的做题技巧」的条数显示在侧栏
+  api
+    .get('/api/summary')
+    .then((r) => updateSumBadge((r.items || []).length))
+    .catch(() => {});
   $('#sumGo').onclick = runSummary;
   $('#btnVideoMode').onclick = () => toggleVideoMode(true);
   $('#vmClose').onclick = () => toggleVideoMode(false);
