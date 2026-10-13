@@ -1133,12 +1133,15 @@ async function toggleVideoMode(on) {
 
 /* ─────────────── 整章做题技巧 ─────────────── */
 let sumPickData = null;
+/** 当前正在看的总结 id（删除按钮用）。null = 没有可删的。 */
+let currentSummaryId = null;
 
 async function openSummary() {
   $('#sumMask').classList.remove('hidden');
   $('#sumList').classList.add('hidden');
   $('#sumBack').classList.remove('hidden');
   $('#sumNew').classList.add('hidden');
+  $('#sumDel').classList.add('hidden');
   $('#sumOut').classList.add('hidden');
   $('#sumOut').innerHTML = '';
   $('#sumDownload').classList.add('hidden');
@@ -1223,6 +1226,7 @@ async function openSummaryList() {
   $('#sumGo').classList.add('hidden');
   $('#sumBack').classList.add('hidden');
   $('#sumNew').classList.remove('hidden');
+  $('#sumDel').classList.add('hidden');
   const box = $('#sumList');
   box.classList.remove('hidden');
   box.innerHTML = '<p class="tiny">正在读取…</p>';
@@ -1315,6 +1319,8 @@ async function openStoredSummary(id) {
       URL.revokeObjectURL(a.href);
     };
     $('#sumStatus').textContent = `生成于 ${new Date(s.at).toLocaleString('zh-CN', { hour12: false })}`;
+    currentSummaryId = s.id;
+    $('#sumDel').classList.remove('hidden');
   } catch (e) {
     box.innerHTML = `<p class="tiny">读取失败：${esc(e.message)}</p>`;
   }
@@ -1329,19 +1335,10 @@ function renderSummaryPlan(plan, summaryId) {
   H.push(`<h1 class="sum-title">${esc(plan.title || '做题技巧手册')}</h1>`);
   if (plan.covers) H.push(`<p class="sum-covers">${esc(plan.covers)}</p>`);
 
-  if (plan.sequence?.length) {
-    H.push('<h2>一、课程脉络（按上课顺序）</h2><ol class="sum-seq">');
-    for (const s of plan.sequence) {
-      H.push(`<li><b>${esc(s.where || '')}</b>${s.topic ? ' —— ' + esc(s.topic) : ''}</li>`);
-    }
-    H.push('</ol>');
-  }
-
-  H.push('<h2>二、做题套路（按课程出现顺序）</h2>');
+  H.push('<h2>做题套路（按知识点的逻辑顺序）</h2>');
   for (const p of plan.patterns || []) {
     H.push(`<div class="sum-pat" data-no="${p.no}">`);
     H.push(`<div class="sum-pat-head"><span class="sum-pat-no">${p.no}</span><b>${esc(p.name)}</b></div>`);
-    if (p.orderNote) H.push(`<div class="tiny sum-where">📍 课程位置：${esc(p.orderNote)}</div>`);
     H.push('<table class="sum-tbl">');
     if (p.when) H.push(`<tr><td class="k">什么条件</td><td>${esc(p.when)}</td></tr>`);
     if (p.tool) H.push(`<tr><td class="k">用哪个工具</td><td>${esc(p.tool)}</td></tr>`);
@@ -1362,7 +1359,7 @@ function renderSummaryPlan(plan, summaryId) {
       for (const e of p.examples) {
         H.push('<div class="sum-ex-one">');
         H.push(
-          `<div class="sum-ex-q">${e.where ? `<span class="tiny">（${esc(e.where)}）</span> ` : ''}<span class="sum-ex-tag">题目</span>${esc(e.text || '')}</div>`,
+          `<div class="sum-ex-q"><span class="sum-ex-tag">题目</span>${esc(e.text || '')}</div>`,
         );
         if (e.solution) H.push(`<div class="sum-ex-s"><span class="sum-ex-tag">解题过程</span>${esc(e.solution)}</div>`);
         H.push('</div>');
@@ -1458,6 +1455,9 @@ async function runSummary() {
       renderMath(out);
     }
     $('#sumDownload').classList.remove('hidden');
+    // 刚生成的这份也允许直接删（不用退回列表）
+    currentSummaryId = r.id;
+    $('#sumDel').classList.remove('hidden');
     $('#sumDownload').onclick = () => {
       const blob = new Blob([r.markdown || ''], { type: 'text/markdown;charset=utf-8' });
       const a = document.createElement('a');
@@ -3019,6 +3019,31 @@ function bind() {
   $('#btnSumList').onclick = openSummaryList;
   $('#sumNew').onclick = openSummary;
   $('#sumBack').onclick = openSummaryList;
+  // 删除当前这份（详情页底部，不用退回列表去找）
+  $('#sumDel').onclick = async () => {
+    if (!currentSummaryId) return;
+    const title = ($('#sumOut').querySelector('.sum-title')?.textContent || '这份做题技巧').trim();
+    const ok = await askConfirm({
+      title: '删除这份做题技巧？',
+      text: `「${esc(title)}」<br>删掉就没了（课堂笔记本身不受影响）。`,
+      yesText: '删除',
+    });
+    if (!ok) return;
+    try {
+      await api.del('/api/summary/' + currentSummaryId);
+      toast('已删除', 'ok');
+      currentSummaryId = null;
+      openSummaryList();
+    } catch (e) {
+      toast('删除失败：' + e.message, 'err');
+    }
+  };
+  // 放大 / 缩小正文（给觉得字小的人）
+  $('#sumZoom').onclick = () => {
+    const m = $('#sumModal');
+    m.classList.toggle('zoom-big');
+    toast(m.classList.contains('zoom-big') ? '正文已放大' : '正文已恢复', 'ok');
+  };
   $('#sumClose').onclick = () => $('#sumMask').classList.add('hidden');
   $('#sumMask').onclick = (e) => {
     if (e.target === $('#sumMask')) $('#sumMask').classList.add('hidden');

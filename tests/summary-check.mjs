@@ -103,10 +103,14 @@ const plan = {
 };
 const md = planToMarkdown(plan);
 say(md.includes('套路 1') && md.includes('套路 2'), 'plan→markdown 里两个套路都在');
-say(md.indexOf('套路 1') < md.indexOf('套路 2'), 'plan→markdown 保持套路顺序（课程顺序）');
+say(md.indexOf('套路 1') < md.indexOf('套路 2'), 'plan→markdown 保持 plan 里的顺序（知识点逻辑顺序，不做任何按讲次的重排）');
 say(md.includes('课程例题：求 A'), 'plan→markdown 带上了课程里的例题');
-say(md.includes('课程位置：第1讲'), 'plan→markdown 标出了套路的课程位置');
-say(md.includes('课程脉络'), 'plan→markdown 含课程脉络一节');
+say(md.includes('解题过程'), 'plan→markdown 带上了例题的解题过程');
+say(
+  !/第\s*\d+\s*讲|第\s*\d+\s*节|\d{1,2}:\d{2}|课程位置/.test(md),
+  'plan→markdown 里不出现任何讲次/节次/时间戳（用户明确不要）',
+);
+say(!md.includes('课程脉络'), 'plan→markdown 里没有按讲次排的课程脉络（用户明确不要）');
 say(md.includes('通用易错'), 'plan→markdown 含通用易错点');
 
 // 5) 可勾选列表要带节内时间（模型靠它判断套路的先后顺序）

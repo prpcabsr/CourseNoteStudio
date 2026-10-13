@@ -28,9 +28,6 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
 {
   "title": "……做题技巧手册",
   "covers": "一句话说明这份手册覆盖了哪些内容（不要罗列太长）",
-  "sequence": [
-    { "order": 1, "where": "第X讲 · 第N节（mm:ss）", "topic": "这一节在讲什么（一句话）" }
-  ],
   "patterns": [
     {
       "no": 1,
@@ -40,29 +37,26 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
       "steps": ["照着能走的步骤，一行一步"],
       "pitfalls": ["这一步最容易错的地方，一行一条"],
       "distinguish": "和相似公式/相似套路怎么区分（没有就填空字符串）",
-      "seq": [2, 3, 872],
       "examples": [
         {
-          "where": "第X讲 · 第N节",
           "text": "题目本身：已知条件 + 要求算什么（保留原题表述）",
           "solution": "解题过程：关键步骤与最后结论（3~6 步，公式用 LaTeX；不要只写答案）"
         }
-      ],
-      "orderNote": "这个套路在课程里首次出现在哪里（讲次 · 第几节 · 大致时间）"
+      ]
     }
   ],
   "traps": ["全章通用的易错点，一行一条"]
 }
 
-关于 seq（**用来保证顺序正确，必须填**）：
-材料标题里写着「讲次序号 K｜第 N 节｜本节从 mm:ss 开始」。请填 seq 为三个数字 [K, N, 秒数]，
-也就是**这个套路在课程里首次出现的位置**。程序会**按 seq 从小到大重新排序并重新编号**，
-所以你只要把 seq 填对就行（尤其是同一节里的多个套路，务必按时分秒分出先后）。
+注意：**不要输出 sequence 字段，不要输出 seq / orderNote / where 这类位置字段** ——
+用户明确说不要看到"第几讲、第几节、第几分钟"。patterns 的顺序按上面第 1 条的逻辑顺序排。
 
 硬性要求（非常重要）：
-1. **patterns 必须按它们在课程中"首次出现"的先后顺序排列** ——
-   并且**每个套路都要填 seq**（讲次序号、节号、秒数）。程序会按 seq 重排，
-   所以 seq 填错会导致顺序错。同一节里有多个套路时，尤其要按时分秒分出先后。
+1. **patterns 必须按"知识点的逻辑顺序"排列，绝不要按讲次或笔记序号排**：
+   - 顺序要体现知识本身的依赖关系（后面用得到前面的），而不是它出现在第几讲第几节；
+   - 大致从前往后：最基础的判据/定义型套路 → 基本方法 → 常用变形与技巧 → 综合/多步套路；
+   - 同一层次里，先常用后少见、先简单后复杂；
+   - **判断标准是"要学会这个套路，需要先会哪些"**，不是"老师第几节课讲的"。
 2. **套路要细致**：宁可多分几类。**一类只讲一个判据**。
    同一个公式的不同用法（例如"单极点"和"n 阶极点"）要**拆成不同套路**，不要合在一起。
    目标 **5~8 类**，覆盖材料里出现过的全部题型；材料里没出现的题型不要编。
@@ -71,13 +65,15 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
      包括老师板书的例题、"举个例子"随堂算的题、习题课讲的题；
    - **每个套路至少给 1 道**；同一个套路在材料里有多道就都给（最多 2 道）；
    - 每道例题必须写**两部分**：
-     text 字段 = **题目本身**（题号、已知条件、要求算什么，保留原意）；
+     text 字段 = **题目本身**（已知条件、要求算什么，保留原意）；
      solution 字段 = **解题过程**（先干什么、再干什么、用了哪个公式、最后结论是多少，
      3~6 步，公式用 LaTeX）。**用户明确要求把解题过程也放在每个套路下面**，
      所以不要只写题目、也不要只写答案；
    - **绝对不要自己编题或编步骤**；材料里真的**一道都没有**（整节只讲理论没例题）时才写 []。
    - 宁可少分两个套路，也要把例题（含解题过程）配齐。
-4. **sequence** 按课程顺序列出材料里每一节（材料标题里已给出讲次、节号、时间）。
+4. **不要写"出自哪一讲、第几节、第几分钟"这类位置信息** ——
+   用户明确说不要。例题里也不要带讲次 / 节次 / 时间戳。
+   （材料的标题里带着这些，那只是给你定位用的，**不要写进输出**。）
 5. 数学公式一律 LaTeX；不要用 Unicode 上下标拼凑。
 6. 材料里没有的内容不要编。
 7. **写得紧凑**（输出有长度上限，写太长会被截断导致整份作废）：
@@ -144,14 +140,10 @@ export function planToMarkdown(plan) {
   const L = [];
   L.push(`# ${plan.title || '做题技巧手册'}`);
   if (plan.covers) L.push('', String(plan.covers));
-  if (plan.sequence?.length) {
-    L.push('', '## 课程脉络（按上课顺序）', '');
-    for (const s of plan.sequence) L.push(`${s.order}. ${s.where} —— ${s.topic}`);
-  }
-  L.push('', '## 做题套路（按课程出现顺序）');
+  // 按知识点的逻辑顺序（就是 patterns 本身的顺序），不写任何讲次/节次/时间信息
+  L.push('', '## 做题套路（按知识点逻辑顺序）');
   for (const p of plan.patterns || []) {
     L.push('', `### 套路 ${p.no}｜${p.name}`);
-    if (p.orderNote) L.push(`> 课程位置：${p.orderNote}`);
     L.push('', `- **什么条件**：${p.when || ''}`, `- **用哪个工具**：${p.tool || ''}`);
     if (p.distinguish) L.push(`- **和相似公式怎么区分**：${p.distinguish}`);
     if (p.steps?.length) {
@@ -163,8 +155,11 @@ export function planToMarkdown(plan) {
       p.pitfalls.forEach((s) => L.push(`- ${s}`));
     }
     if (p.examples?.length) {
-      L.push('', '**课程里的例题**');
-      p.examples.forEach((e) => L.push(`- ${e.where ? `（${e.where}）` : ''}${e.text}`));
+      L.push('', '**课程里的例题与解题过程**');
+      for (const e of p.examples) {
+        L.push(`- **题目**：${e.text || ''}`);
+        if (e.solution) L.push(`  - **解题过程**：${e.solution}`);
+      }
     }
   }
   if (plan.traps?.length) {
@@ -227,50 +222,24 @@ export async function generateSummary({ picks, cfg = loadConfig(), onEvent = () 
       steps: Array.isArray(p.steps) ? p.steps.map(String) : [],
       pitfalls: Array.isArray(p.pitfalls) ? p.pitfalls.map(String) : [],
       distinguish: String(p.distinguish || ''),
-      seq: Array.isArray(p.seq) ? p.seq.map((x) => Number(x) || 0) : null,
       examples: Array.isArray(p.examples)
         ? p.examples
             .map((e) => ({
-              where: String(e?.where || ''),
               text: String(e?.text || ''),
               solution: String(e?.solution || ''),
             }))
             .filter((e) => e.text || e.solution)
         : [],
-      orderNote: String(p.orderNote || ''),
     }));
 
-  // ── 服务端按课程位置强制排序 ──
-  // 只靠"请模型排好"不够可靠（实测出现过 21:44 排在 25:50 后面）。
-  // 模型给出 seq = [讲次序号, 节号, 秒数]，这里按它从小到大重排并重新编号，
-  // 保证套路顺序一定跟课程顺序一致。没有 seq 的排在最后（保持原相对顺序）。
-  const hasSeq = plan.patterns.some((p) => p.seq && p.seq.length >= 3);
-  if (hasSeq) {
-    plan.patterns = plan.patterns
-      .map((p, i) => ({ p, i }))
-      .sort((a, b) => {
-        const ka = a.p.seq && a.p.seq.length >= 3 ? a.p.seq : [1e9, 1e9, 1e9];
-        const kb = b.p.seq && b.p.seq.length >= 3 ? b.p.seq : [1e9, 1e9, 1e9];
-        for (let k = 0; k < 3; k++) if (ka[k] !== kb[k]) return ka[k] - kb[k];
-        return a.i - b.i; // 完全相同时保持模型给的相对顺序
-      })
-      .map((x) => x.p);
-    plan.patterns.forEach((p, i) => {
-      p.no = i + 1;
-    });
-  }
-  // 课程脉络也按讲次/时间排一下（模型给的顺序同样可能不准）
-  if (Array.isArray(plan.sequence) && plan.sequence.length) {
-    plan.sequence = plan.sequence.map((s, i) => ({ ...s, _i: i }));
-    plan.sequence.sort((a, b) => (Number(a.order) || a._i + 1) - (Number(b.order) || b._i + 1));
-    plan.sequence.forEach((s, i) => {
-      s.order = i + 1;
-      delete s._i;
-    });
-  }
+  // 顺序：**按模型给出的知识点逻辑顺序**，不再做任何"按讲次/时间"的强制重排。
+  // （用户明确要求：按知识点的逻辑顺序，不要按笔记序号/上课顺序。）
+  // 只把编号规整成 1..n。
+  plan.patterns.forEach((p, i) => {
+    p.no = i + 1;
+  });
   plan.title = String(plan.title || '做题技巧手册');
   plan.covers = String(plan.covers || '');
-  plan.sequence = Array.isArray(plan.sequence) ? plan.sequence : [];
   plan.traps = Array.isArray(plan.traps) ? plan.traps.map(String) : [];
 
   const markdown = planToMarkdown(plan);
