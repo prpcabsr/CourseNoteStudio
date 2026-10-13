@@ -60,6 +60,8 @@ const checks = [
   ['Esc 可退出对照模式', /videoMode[\s\S]{0,80}toggleVideoMode\(false\)/.test(js)],
   ['对照模式收起上面的工序卡片', css.includes('body.video-mode-on .progress-wrap')],
   ['批量选集：合集提示 + 勾选弹窗', html.includes('id="multiHint"') && html.includes('id="partsList"') && js.includes('function renderParts')],
+  ['跑完自动删下载的课程视频（只删下载来的）', pipeline.includes('deleteVideoAfterDone') && pipeline.includes('fromUrl && inProject') && js.includes('cfgDeleteVideo')],
+  ['有"绝不删用户本地视频"的保护', pipeline.includes('这是你自己提供的本地视频')],
   ['批量选集走后端接口（B 站分P接口）', server.includes("'/api/parts'") && server.includes('listParts')],
   ['批量创建任务走队列', server.includes("'/api/projects/batch'") && server.includes('startQueued(c.id')],
   ['选集支持筛选/全选/反选', js.includes('function filterParts') && html.includes('id="partsInvert"')],

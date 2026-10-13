@@ -60,6 +60,10 @@ export const DEFAULTS = {
     paper: 'A4',
     paperStyle: 'white', // white | cream | lined（米黄横线笔记本纸）
     autoPdf: false, // 关掉：生成笔记后不自动出 PDF，由「导出 PDF」按钮触发
+    // 跑完之后自动删掉**我们自己下载的**课程视频，腾出磁盘空间。
+    // 注意：只删下载来的视频，用户自己拖进来的本地视频**永远不会删**。
+    // 想保留视频就把它关掉（设置 → 外观设置 里有开关）。
+    deleteVideoAfterDone: true,
     // 正文外观
     font: 'wenkai', // system | wenkai | kaiti | songti
     fontSize: 10.8, // pt

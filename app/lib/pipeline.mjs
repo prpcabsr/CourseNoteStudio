@@ -422,6 +422,30 @@ export async function runPipeline({ projectId, onEvent = () => {}, force = {} })
       },
     });
     markStage('render', 'done', { pdf: rendered.pdfPath });
+
+    // ── 跑完了，把下载来的课程视频删掉腾空间 ──
+    // 安全规则（很重要）：
+    //   ① 只删**我们自己下载的**——用户输入的是链接（http/https）才删；
+    //      用户自己拖进来的本地视频**永远不碰**。
+    //   ② 只删项目自己 work 目录里的文件——绝不碰项目外的路径。
+    //   ③ 配置里关掉就不删（output.deleteVideoAfterDone = false）。
+    try {
+      const fromUrl = /^https?:\/\//i.test(String(state.input || ''));
+      const inProject = mediaFile && path.resolve(mediaFile).startsWith(path.resolve(P.work));
+      if (fromUrl && inProject && cfg.output.deleteVideoAfterDone !== false && fs.existsSync(mediaFile)) {
+        const mb = Math.round(fs.statSync(mediaFile).size / 1024 / 1024);
+        fs.rmSync(mediaFile, { force: true });
+        emit({
+          type: 'log',
+          message: `已删除下载的课程视频（释放 ${mb} MB）—— 笔记与成稿不受影响；想重跑会重新下载。可在「外观设置」里关掉这个行为。`,
+        });
+      } else if (!fromUrl && mediaFile) {
+        emit({ type: 'log', message: '这是你自己提供的本地视频，已保留（程序不会删你的文件）' });
+      }
+    } catch (e) {
+      emit({ type: 'log', level: 'warn', message: `删除课程视频时出错（不影响笔记）：${e.message}` });
+    }
+
     emit({
       type: 'done',
       pdf: rendered.pdfPath,

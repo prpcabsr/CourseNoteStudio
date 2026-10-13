@@ -2512,6 +2512,8 @@ async function openDrawer() {
   $('#cfgCookies').value = cfg.download.cookiesFromBrowser || '';
   $('#cfgCourse').value = cfg.output.courseName || '';
   $('#cfgAutoPdf').checked = !!cfg.output.autoPdf;
+  // 默认开启：跑完删掉下载的视频腾空间（只删下载来的）
+  $('#cfgDeleteVideo').checked = cfg.output.deleteVideoAfterDone !== false;
   $('#cfgAuditStrictness').value = cfg.audit?.strictness === 'loose' ? 'loose' : 'strict';
   $('#cfgIncludeTranscript').checked = !!cfg.output.includeTranscript;
   $('#cfgIncludeBoardImages').checked = !!cfg.output.includeBoardImages;
@@ -2540,6 +2542,7 @@ async function saveCfg() {
     output: {
       courseName: $('#cfgCourse').value.trim(),
       autoPdf: $('#cfgAutoPdf').checked,
+      deleteVideoAfterDone: $('#cfgDeleteVideo').checked,
       includeTranscript: $('#cfgIncludeTranscript').checked,
       includeBoardImages: $('#cfgIncludeBoardImages').checked,
       includeBoardTimeline: $('#cfgIncludeBoardTimeline').checked,
