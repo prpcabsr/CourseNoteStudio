@@ -1,7 +1,7 @@
 // 「整章做题技巧」的确定性部分：可勾选列表、历史记录、读取。
 // 用法：node tests/summary-check.mjs
 import fs from 'node:fs';
-import { listPickable, listSummaries, loadSummary, generateSummary } from '../app/lib/summary.mjs';
+import { listPickable, listSummaries, loadSummary, generateSummary, planToMarkdown } from '../app/lib/summary.mjs';
 import { listProjects } from '../app/lib/project.mjs';
 
 let bad = 0;
@@ -63,7 +63,58 @@ if (list.length) {
   console.log('· 还没有历史总结，跳过这部分');
 }
 
-// 4) 目录形状：总结存到 data/summaries 下，属于用户数据（不进仓库）
+// 4) 结构化 plan → Markdown：套路顺序必须保持、例题要带上
+const plan = {
+  title: '测试手册',
+  covers: '覆盖测试',
+  sequence: [
+    { order: 1, where: '第1讲 · 第1节（00:00）', topic: '先讲 A' },
+    { order: 2, where: '第2讲 · 第1节（07:00）', topic: '再讲 B' },
+  ],
+  patterns: [
+    {
+      no: 1,
+      name: '看到 A 就用甲',
+      when: '条件是 A',
+      tool: '$\\int f = 2\\pi i$',
+      steps: ['第一步'],
+      pitfalls: ['别忘负号'],
+      distinguish: '',
+      examples: [{ where: '第1讲 · 第1节', text: '课程例题：求 A' }],
+      orderNote: '第1讲 · 第1节',
+    },
+    {
+      no: 2,
+      name: '看到 B 就用乙',
+      when: '条件是 B',
+      tool: '$g$',
+      steps: [],
+      pitfalls: [],
+      distinguish: '甲和乙的区别',
+      examples: [],
+      orderNote: '第2讲 · 第1节',
+    },
+  ],
+  traps: ['通用易错：先看极点阶数'],
+};
+const md = planToMarkdown(plan);
+say(md.includes('套路 1') && md.includes('套路 2'), 'plan→markdown 里两个套路都在');
+say(md.indexOf('套路 1') < md.indexOf('套路 2'), 'plan→markdown 保持套路顺序（课程顺序）');
+say(md.includes('课程例题：求 A'), 'plan→markdown 带上了课程里的例题');
+say(md.includes('课程位置：第1讲'), 'plan→markdown 标出了套路的课程位置');
+say(md.includes('课程脉络'), 'plan→markdown 含课程脉络一节');
+say(md.includes('通用易错'), 'plan→markdown 含通用易错点');
+
+// 5) 可勾选列表要带节内时间（模型靠它判断套路的先后顺序）
+if (withSecs.length) {
+  const p = withSecs[0];
+  say(
+    p.sections.every((s) => typeof s.start === 'number' && typeof s.time === 'string'),
+    '章节条目带节内开始时间（用于判断课程顺序）',
+  );
+}
+
+// 6) 目录形状：总结存到 data/summaries 下，属于用户数据（不进仓库）
 say(!fs.existsSync('app/summaries'), '总结不会写进程序目录');
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 整章总结功能检查通过');
 process.exit(bad ? 1 : 0);

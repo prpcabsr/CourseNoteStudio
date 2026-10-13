@@ -10,6 +10,7 @@ const css = fs.readFileSync(path.join(ROOT, 'app', 'public', 'style.css'), 'utf8
 const server = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'server.mjs'), 'utf8');
 const vision = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'vision.mjs'), 'utf8');
 const pipeline = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'pipeline.mjs'), 'utf8');
+const summary = fs.readFileSync(path.join(ROOT, 'app', 'lib', 'summary.mjs'), 'utf8');
 
 /** 去掉注释，避免注释里的字样被当成代码（之前误报过） */
 function stripComments(src) {
@@ -63,6 +64,10 @@ const checks = [
   ['跑完自动删下载的课程视频（只删下载来的）', pipeline.includes('deleteVideoAfterDone') && pipeline.includes('fromUrl && inProject') && js.includes('cfgDeleteVideo')],
   ['有"绝不删用户本地视频"的保护', pipeline.includes('这是你自己提供的本地视频')],
   ['删视频时同时允许 media 与 work 目录（别再漏掉 media）', pipeline.includes('path.resolve(P.media)') && pipeline.includes('path.resolve(P.work)')],
+  ['整章总结是结构化套路卡片', js.includes('function renderSummaryPlan') && js.includes('sum-pat') && js.includes('data-practice')],
+  ['每个套路挂「AI 出类似题目」按钮', js.includes('function runPractice') && server.includes('/api/summary/practice')],
+  ['总结材料按课程顺序排列（带节内时间）', summary.includes('本节从') && summary.includes('sort(')],
+  ['提示词要求套路细致、配课程例题、不编题', summary.includes('宁可多分几类') && summary.includes('绝对不要自己编题')],
   ['批量选集走后端接口（B 站分P接口）', server.includes("'/api/parts'") && server.includes('listParts')],
   ['批量创建任务走队列', server.includes("'/api/projects/batch'") && server.includes('startQueued(c.id')],
   ['选集支持筛选/全选/反选', js.includes('function filterParts') && html.includes('id="partsInvert"')],

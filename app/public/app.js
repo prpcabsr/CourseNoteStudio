@@ -1207,6 +1207,114 @@ function collectPicks() {
   return picks;
 }
 
+/* ─────────────── 整章做题技巧：结构化渲染（套路卡片 + 例题 + AI 出题） ─────────────── */
+
+/** 把后端返回的结构化 plan 渲染成套路的卡片列表。 */
+function renderSummaryPlan(plan, summaryId) {
+  const out = $('#sumOut');
+  const H = [];
+  H.push(`<h1 class="sum-title">${esc(plan.title || '做题技巧手册')}</h1>`);
+  if (plan.covers) H.push(`<p class="sum-covers">${esc(plan.covers)}</p>`);
+
+  if (plan.sequence?.length) {
+    H.push('<h2>一、课程脉络（按上课顺序）</h2><ol class="sum-seq">');
+    for (const s of plan.sequence) {
+      H.push(`<li><b>${esc(s.where || '')}</b>${s.topic ? ' —— ' + esc(s.topic) : ''}</li>`);
+    }
+    H.push('</ol>');
+  }
+
+  H.push('<h2>二、做题套路（按课程出现顺序）</h2>');
+  for (const p of plan.patterns || []) {
+    H.push(`<div class="sum-pat" data-no="${p.no}">`);
+    H.push(`<div class="sum-pat-head"><span class="sum-pat-no">${p.no}</span><b>${esc(p.name)}</b></div>`);
+    if (p.orderNote) H.push(`<div class="tiny sum-where">📍 课程位置：${esc(p.orderNote)}</div>`);
+    H.push('<table class="sum-tbl">');
+    if (p.when) H.push(`<tr><td class="k">什么条件</td><td>${esc(p.when)}</td></tr>`);
+    if (p.tool) H.push(`<tr><td class="k">用哪个工具</td><td>${esc(p.tool)}</td></tr>`);
+    if (p.distinguish) H.push(`<tr><td class="k">和相似公式怎么区分</td><td>${esc(p.distinguish)}</td></tr>`);
+    H.push('</table>');
+    if (p.steps?.length) {
+      H.push('<div class="sum-block"><b>步骤</b><ol>');
+      for (const s of p.steps) H.push(`<li>${esc(s)}</li>`);
+      H.push('</ol></div>');
+    }
+    if (p.pitfalls?.length) {
+      H.push('<div class="sum-block"><b>易错</b><ul>');
+      for (const s of p.pitfalls) H.push(`<li>${esc(s)}</li>`);
+      H.push('</ul></div>');
+    }
+    if (p.examples?.length) {
+      H.push('<div class="sum-block sum-ex"><b>课程里的例题</b><ul>');
+      for (const e of p.examples) H.push(`<li>${e.where ? `<span class="tiny">（${esc(e.where)}）</span> ` : ''}${esc(e.text)}</li>`);
+      H.push('</ul></div>');
+    }
+    H.push(
+      `<div class="sum-pat-actions"><button class="btn small primary" data-practice="${p.no}">🤖 AI 出类似题目</button>` +
+        `<span class="tiny" data-pstate="${p.no}"></span></div>`,
+    );
+    H.push(`<div class="sum-practice hidden" data-pbox="${p.no}"></div>`);
+    H.push('</div>');
+  }
+
+  if (plan.traps?.length) {
+    H.push('<h2>三、通用易错点</h2><ul class="sum-traps">');
+    for (const t of plan.traps) H.push(`<li>${esc(t)}</li>`);
+    H.push('</ul>');
+  }
+
+  out.innerHTML = H.join('');
+  renderMath(out);
+  out.querySelectorAll('[data-practice]').forEach((b) => {
+    b.onclick = () => runPractice(summaryId, Number(b.dataset.practice), false);
+  });
+}
+
+/** 点「AI 出类似题目」：拉 3 道题并渲染在套路卡片里。 */
+async function runPractice(summaryId, no, regenerate) {
+  const box = document.querySelector(`[data-pbox="${no}"]`);
+  const st = document.querySelector(`[data-pstate="${no}"]`);
+  if (!box) return;
+  box.classList.remove('hidden');
+  if (regenerate) box.innerHTML = '';
+  if (st) st.textContent = regenerate ? '正在重新出题…' : '正在出题（约 10~30 秒）…';
+  try {
+    const r = await api.post('/api/summary/practice', { summaryId, no, regenerate });
+    const H = ['<div class="sum-practice-head">🧪 针对这个套路出的练习题</div>'];
+    for (const p of r.problems || []) {
+      H.push('<div class="sum-prob">');
+      H.push(
+        `<div class="sum-prob-q">${p.level ? `<span class="sum-lv">${esc(p.level)}</span>` : ''}${p.no}. ${esc(p.question)}</div>`,
+      );
+      if (p.hint) H.push(`<div class="tiny sum-hint">提示：${esc(p.hint)}</div>`);
+      H.push(
+        `<div class="sum-ans-actions"><button class="btn small ghost" data-ans="${no}-${p.no}">看答案</button></div>` +
+          `<div class="sum-prob-a hidden" data-ansbox="${no}-${p.no}">${esc(p.answer)}</div>`,
+      );
+      H.push('</div>');
+    }
+    H.push(`<div class="sum-ans-actions"><button class="btn small ghost" data-regen="${no}">🔄 换一批</button></div>`);
+    box.innerHTML = H.join('');
+    renderMath(box);
+    box.querySelectorAll('[data-ans]').forEach((b) => {
+      b.onclick = () => {
+        const t = box.querySelector(`[data-ansbox="${b.dataset.ans}"]`);
+        if (!t) return;
+        const hide = !t.classList.contains('hidden');
+        t.classList.toggle('hidden', hide);
+        b.textContent = hide ? '看答案' : '收起答案';
+      };
+    });
+    const rb = box.querySelector('[data-regen]');
+    if (rb) rb.onclick = () => runPractice(summaryId, no, true);
+    if (st) st.textContent = '✓ 已出题（点「换一批」可重新出）';
+    if (regenerate) toast('已重新出题', 'ok');
+  } catch (e) {
+    if (st) st.textContent = '出题失败：' + e.message;
+    toast('出题失败：' + e.message, 'err');
+  }
+}
+
 async function runSummary() {
   const picks = collectPicks();
   if (!picks.length) return;
@@ -1221,8 +1329,14 @@ async function runSummary() {
     $('#sumGo').classList.add('hidden');
     const out = $('#sumOut');
     out.classList.remove('hidden');
-    out.innerHTML = r.html || '';
-    renderMath(out);
+    // 新格式：结构化 plan（套路卡片 + 例题 + AI 出题按钮）
+    // 老总结没有 plan，退回直接渲染 markdown 的 html
+    if (r.plan && Array.isArray(r.plan.patterns) && r.plan.patterns.length) {
+      renderSummaryPlan(r.plan, r.id);
+    } else {
+      out.innerHTML = r.html || '';
+      renderMath(out);
+    }
     $('#sumDownload').classList.remove('hidden');
     $('#sumDownload').onclick = () => {
       const blob = new Blob([r.markdown || ''], { type: 'text/markdown;charset=utf-8' });

@@ -13,7 +13,7 @@ import { callLlm } from './fusion.mjs';
 import { searchExact, searchAi, invalidateSearchCache } from './search.mjs';
 import { generateSupplements, loadSupplements } from './supplement.mjs';
 import { auditNotes, loadAudit } from './audit.mjs';
-import { generateSummary, listSummaries, loadSummary, listPickable } from './summary.mjs';
+import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice } from './summary.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -432,6 +432,23 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
       if (p === '/api/summary/pickable' && req.method === 'GET') {
         return send(res, 200, { projects: listPickable(listProjects()) });
       }
+      if (p === '/api/summary/practice' && req.method === 'POST') {
+        // 针对某个套路出 3 道类似题（结果缓存在总结文件里，重复点不会重复调模型）
+        const body = await readBody(req);
+        const cfg = loadConfig();
+        try {
+          const rec = await generatePractice({
+            summaryId: body.summaryId,
+            no: body.no,
+            regenerate: !!body.regenerate,
+            cfg,
+            onEvent: (ev) => broadcast(ev),
+          });
+          return send(res, 200, { ok: true, ...rec });
+        } catch (e) {
+          return send(res, 500, { error: e.message });
+        }
+      }
       if (p === '/api/summary' && req.method === 'GET') {
         return send(res, 200, { items: listSummaries() });
       }
@@ -460,7 +477,7 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
             cfg,
             onEvent: (ev) => broadcast(ev),
           });
-          return send(res, 200, { ok: true, id: out.id, markdown: out.markdown, html: out.html, sources: out.sources });
+          return send(res, 200, { ok: true, id: out.id, markdown: out.markdown, html: out.html, sources: out.sources, plan: out.plan });
         } catch (e) {
           return send(res, 500, { error: e.message });
         }

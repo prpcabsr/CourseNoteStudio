@@ -18,7 +18,7 @@ export function fmtTime(t) {
 }
 
 /** 调用 OpenAI 兼容的对话接口（默认 DeepSeek）。 */
-export async function callLlm({ cfg, messages, json = false, onEvent = () => {}, signal, maxRetry = 3, temperature = null }) {
+export async function callLlm({ cfg, messages, json = false, onEvent = () => {}, signal, maxRetry = 3, temperature = null, maxTokens = null }) {
   const { key, source } = resolveLlmKey(cfg);
   if (!key) {
     throw new Error(
@@ -31,7 +31,9 @@ export async function callLlm({ cfg, messages, json = false, onEvent = () => {},
     model: cfg.llm.model,
     messages,
     temperature: temperature ?? cfg.llm.temperature ?? 0.3,
-    max_tokens: cfg.llm.maxTokens ?? 4096,
+    // maxTokens 可以按单次调用覆盖：整章总结那种结构化长输出需要更大上限，
+    // 而逐节笔记用默认值就够，不必一起抬高。
+    max_tokens: maxTokens ?? cfg.llm.maxTokens ?? 4096,
     stream: false,
   };
   if (json) body.response_format = { type: 'json_object' };
@@ -91,7 +93,16 @@ const SYSTEM_WRITER = `你是一位顶尖的大学课程笔记整理专家。你
     - 材料里会给出「★老师在课堂上更正过的地方」清单，里面有时间点和原话，必须逐条落实；
     - 板书抓拍是按时间排列的：如果后面的抓拍把前面某处擦掉重写了（标注「★这块板书之后被擦掉/改写」），说明老师改过它，**以最后一次写下的为准**；
     - 如果材料不足以判断最终版本是什么，就写「（此处老师有更正，以板书最终版本为准）」并**保留最终那一版**，绝不允许把两个互相矛盾的版本并排列出而不加说明。
-13. 输出简体中文。`;
+13. **课堂例题必须完整记录下来（很重要，别漏）**：例题是笔记里最有价值的部分之一，
+    「整章做题技巧」也是靠例题才能和套路对应起来。所以：
+    - 每道例题都要写清**题面本身** —— 题号（「例 3」「例题」「练习」等）、已知条件、要求算什么，
+      例如「计算 $\displaystyle\int_{-\infty}^{+\infty}\frac{\cos 2x}{x^2+1}\,dx$」；
+    - **不要把题面省略成**「老师讲了一道例题」「下面看这道题」就跳到解答 —— 题面必须写出来；
+    - 老师课上随堂举的例子、「我们再算一个」这种，同样算例题，照样记下来；
+    - 解答过程保留关键步骤（不必逐步抄，但转折处和结论要有）；
+    - 如果老师只讲了思路没给完整题面，就按板书和讲解能确定的内容写出来，并标注「（题面按板书整理）」；
+    - **不要自己编题**（这是铁律 1 的一部分）。
+14. 输出简体中文。`;
 
 /** 把时间轴切成若干时间窗。 */
 export function buildWindows({
