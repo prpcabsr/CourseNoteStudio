@@ -637,6 +637,31 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
 }
 .sum-traps { margin: 0 0 0 20px; font-size: 13px; line-height: 1.9; }
 
+/* ── 选中文字后的右键菜单 ── */
+.ctx-menu {
+  position: fixed; z-index: 200; min-width: 150px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+  box-shadow: 0 14px 34px -12px rgba(8, 16, 32, .45);
+}
+.ctx-item {
+  display: block; width: 100%; text-align: left; padding: 7px 11px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text); font-size: 13.5px; cursor: pointer;
+}
+.ctx-item:hover { background: var(--bg-soft); }
+/* ── 问 AI 小窗 ── */
+.ask-modal { width: min(760px, 94vw); max-height: 88vh; }
+.ask-label { color: var(--text-3); margin: 4px 0 4px; }
+.ask-quote {
+  max-height: 130px; overflow-y: auto; padding: 9px 11px; margin-bottom: 12px;
+  background: var(--bg-soft); border-left: 3px solid var(--accent); border-radius: 6px;
+  font-size: 13px; line-height: 1.75; white-space: pre-wrap;
+}
+.ask-q { width: 100%; resize: vertical; font-size: 13.5px; line-height: 1.6; }
+.ask-answer {
+  margin-top: 12px; padding: 11px 13px; border-radius: 8px; font-size: 14px; line-height: 1.85;
+  background: #eef9f1; border: 1px solid #bfe3c8; white-space: pre-wrap;
+}
+
 /* 发现新版本时的提示条 */
 .ver-banner {
   position: fixed; left: 50%; transform: translateX(-50%); top: 70px; z-index: 60;

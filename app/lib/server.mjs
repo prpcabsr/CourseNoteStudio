@@ -14,6 +14,7 @@ import { searchExact, searchAi, invalidateSearchCache } from './search.mjs';
 import { generateSupplements, loadSupplements } from './supplement.mjs';
 import { auditNotes, loadAudit } from './audit.mjs';
 import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice, deleteSummary } from './summary.mjs';
+import { askAbout } from './ask.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -431,6 +432,21 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
       // ---- 整章做题技巧总结
       if (p === '/api/summary/pickable' && req.method === 'GET') {
         return send(res, 200, { projects: listPickable(listProjects()) });
+      }
+      if (p === '/api/ask' && req.method === 'POST') {
+        // 选中一段内容问 AI（不存历史、不改任何笔记）
+        const body = await readBody(req);
+        try {
+          const r = await askAbout({
+            question: body.question,
+            context: body.context,
+            cfg: loadConfig(),
+            onEvent: (ev) => broadcast(ev),
+          });
+          return send(res, 200, { ok: true, answer: r.answer });
+        } catch (e) {
+          return send(res, 500, { error: e.message });
+        }
       }
       if (p === '/api/summary/practice' && req.method === 'POST') {
         // 针对某个套路出 3 道类似题（结果缓存在总结文件里，重复点不会重复调模型）

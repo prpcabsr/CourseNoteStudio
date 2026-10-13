@@ -1131,6 +1131,90 @@ async function toggleVideoMode(on) {
   } catch {}
 }
 
+/* ─────────────── 选中文字 → 右键 → 问 AI ─────────────── */
+
+let askContext = '';
+
+function hideCtxMenu() {
+  $('#ctxMenu').classList.add('hidden');
+}
+
+function showCtxMenu(x, y, text) {
+  const m = $('#ctxMenu');
+  askContext = String(text || '').trim().slice(0, 4000);
+  m.classList.remove('hidden');
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(6, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
+  m.style.top = Math.max(6, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
+}
+
+function openAsk(text, initial) {
+  hideCtxMenu();
+  askContext = String(text || '').trim().slice(0, 4000);
+  $('#askQuote').textContent = askContext || '（没有选中内容）';
+  $('#askQ').value = initial || '';
+  const box = $('#askAnswer');
+  box.classList.add('hidden');
+  box.innerHTML = '';
+  $('#askAgain').classList.add('hidden');
+  $('#askStatus').textContent = '';
+  $('#askMask').classList.remove('hidden');
+  setTimeout(() => $('#askQ').focus(), 30);
+}
+
+async function runAsk() {
+  const q = $('#askQ').value.trim();
+  if (!q) {
+    toast('先写你要问的问题', 'err');
+    return;
+  }
+  const btn = $('#askGo');
+  btn.disabled = true;
+  $('#askStatus').textContent = '正在问 AI…（通常几秒）';
+  try {
+    const r = await api.post('/api/ask', { question: q, context: askContext });
+    const box = $('#askAnswer');
+    box.classList.remove('hidden');
+    box.textContent = r.answer || '';
+    renderMath(box);
+    $('#askStatus').textContent = '✓ 回答好了';
+    $('#askAgain').classList.remove('hidden');
+  } catch (e) {
+    $('#askStatus').textContent = '问失败了：' + e.message;
+    toast('问 AI 失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/**
+ * 给笔记预览的 iframe 装一份右键菜单。
+ * iframe 里选中的文字在父窗口的 window.getSelection() 里拿不到，所以必须注入进去。
+ */
+function installCtxInFrame() {
+  const fr = $('#previewFrame');
+  if (!fr) return;
+  let doc = null;
+  try {
+    doc = fr.contentDocument;
+  } catch {
+    return;
+  }
+  if (!doc || doc.__ctxInstalled) return;
+  doc.__ctxInstalled = true;
+  doc.addEventListener('contextmenu', (e) => {
+    let t = '';
+    try {
+      t = String(doc.getSelection()?.toString() || '').trim();
+    } catch {}
+    if (!t) return; // 没选中就留给浏览器原生菜单
+    e.preventDefault();
+    const box = fr.getBoundingClientRect();
+    showCtxMenu(box.left + e.clientX, box.top + e.clientY, t);
+  });
+  doc.addEventListener('mousedown', () => hideCtxMenu());
+}
+
 /* ─────────────── 整章做题技巧 ─────────────── */
 let sumPickData = null;
 /** 当前正在看的总结 id（删除按钮用）。null = 没有可删的。 */
@@ -3015,6 +3099,63 @@ function bind() {
 
   // 导出 PDF / 全屏预览 / 全屏里的 AI
   $('#btnExportPdf').onclick = exportPdf;
+
+  // ── 选中文字 → 右键 → 问 AI（全局）──
+  document.addEventListener('contextmenu', (e) => {
+    // 输入框/文本域里保留原生菜单，别抢
+    if (e.target && e.target.closest && e.target.closest('input, textarea')) return;
+    let t = '';
+    try {
+      t = String(window.getSelection()?.toString() || '').trim();
+    } catch {}
+    if (!t) {
+      hideCtxMenu();
+      return; // 没选中 → 交给浏览器原生菜单
+    }
+    e.preventDefault();
+    showCtxMenu(e.clientX, e.clientY, t);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!(e.target && e.target.closest && e.target.closest('#ctxMenu'))) hideCtxMenu();
+  });
+  document.addEventListener('scroll', hideCtxMenu, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      hideCtxMenu();
+      $('#askMask').classList.add('hidden');
+    }
+  });
+  $('#ctxAsk').onclick = () => openAsk(askContext);
+  $('#ctxCopy').onclick = () => {
+    try {
+      navigator.clipboard?.writeText(askContext);
+      toast('已复制', 'ok');
+    } catch {}
+    hideCtxMenu();
+  };
+  $('#askClose').onclick = () => $('#askMask').classList.add('hidden');
+  $('#askMask').onclick = (e) => {
+    if (e.target === $('#askMask')) $('#askMask').classList.add('hidden');
+  };
+  $('#askGo').onclick = runAsk;
+  $('#askAgain').onclick = () => {
+    $('#askAnswer').classList.add('hidden');
+    $('#askAgain').classList.add('hidden');
+    $('#askQ').focus();
+  };
+  $('#askQ').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      runAsk();
+    }
+  });
+  // 笔记预览在 iframe 里，每次内容加载完都给它装一份右键菜单
+  $('#previewFrame').addEventListener('load', () => {
+    try {
+      installCtxInFrame();
+    } catch {}
+  });
+
   $('#btnSummary').onclick = openSummary;
   $('#btnSumList').onclick = openSummaryList;
   $('#sumNew').onclick = openSummary;

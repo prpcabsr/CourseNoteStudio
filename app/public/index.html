@@ -464,6 +464,37 @@
   </div>
 </div>
 
+<!-- 选中文字后弹出的右键菜单 -->
+<div class="ctx-menu hidden" id="ctxMenu">
+  <button class="ctx-item" id="ctxAsk">🤖 问 AI…</button>
+  <button class="ctx-item" id="ctxCopy">📋 复制</button>
+</div>
+
+<!-- 问 AI 小窗 -->
+<div class="modal-mask hidden" id="askMask">
+  <div class="modal ask-modal" id="askModal">
+    <div class="modal-head">
+      <b>🤖 问 AI</b>
+      <span class="tiny">针对你选中的内容提问</span>
+      <span class="spacer"></span>
+      <button class="btn small ghost icon-only" id="askClose" title="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="tiny ask-label">你选中的内容</div>
+      <div class="ask-quote" id="askQuote"></div>
+      <div class="tiny ask-label">你想问什么</div>
+      <textarea class="input ask-q" id="askQ" rows="2" placeholder="例如：这一步为什么成立？/ 这个公式怎么来的？（Enter 发送，Shift+Enter 换行）"></textarea>
+      <div class="ask-answer hidden" id="askAnswer"></div>
+    </div>
+    <div class="modal-foot">
+      <span class="tiny" id="askStatus"></span>
+      <span class="spacer"></span>
+      <button class="btn small hidden" id="askAgain">换个问法再问</button>
+      <button class="btn primary small" id="askGo">问 AI</button>
+    </div>
+  </div>
+</div>
+
 <!-- ─────────────── 设置抽屉 ─────────────── -->
 <div class="drawer-mask hidden" id="drawerMask"></div>
 <aside class="drawer hidden" id="drawer">

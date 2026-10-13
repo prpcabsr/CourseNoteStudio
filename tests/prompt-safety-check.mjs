@@ -12,6 +12,7 @@ const files = [
   'app/lib/fusion.mjs',
   'app/lib/audit.mjs',
   'app/lib/supplement.mjs',
+  'app/lib/ask.mjs',
 ];
 
 let bad = 0;
