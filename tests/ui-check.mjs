@@ -77,6 +77,7 @@ const checks = [
   ['旧格式总结会明确提示并引导重新生成', js.includes('旧版格式') && css.includes('sum-old')],
   ['写盘失败时总结仍然返回给用户', summary.includes('总结已生成，但保存到磁盘失败')],
   ['章节标题带渲染好的 titleHtml（不露源码）', summary.includes('titleHtml: textToHtml(titleMath')],
+  ['二级弹窗（确认框/问AI）层级高于一级弹窗，否则点不到', /modal-mask above/.test(html) && /\.modal-mask\.above\s*\{[^}]*z-index:\s*300/.test(css)],
   ['总结详情页底部有删除按钮（不用退回列表）', html.includes('id="sumDel"') && js.includes("api.del('/api/summary/'") && js.includes('currentSummaryId')],
   ['总结弹窗放大 + 可切换大字号', css.includes('.modal.xwide') && html.includes('id="sumZoom"') && js.includes('zoom-big')],
   ['总结里不显示讲次/节次/时间戳', !js.includes('课程位置：') && !js.includes('sum-seq') && !js.includes('esc(e.where)')],

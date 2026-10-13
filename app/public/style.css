@@ -707,6 +707,9 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
 
 /* ── 整章做题技巧弹窗 ── */
 .modal-mask { position: fixed; inset: 0; z-index: 90; background: rgba(12, 20, 36, .42); display: flex; align-items: center; justify-content: center; }
+/* 二级弹窗（确认框、问 AI 框）：它们可能从"做题技巧 / 选集"这类一级弹窗里点开，
+   层级必须更高，否则会被压在下面点不到（这就是之前"删除的确认框看不到"的原因）。 */
+.modal-mask.above { z-index: 300; }
 .modal {
   width: min(560px, 92vw); max-height: 86vh; display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
