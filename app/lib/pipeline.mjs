@@ -427,11 +427,16 @@ export async function runPipeline({ projectId, onEvent = () => {}, force = {} })
     // 安全规则（很重要）：
     //   ① 只删**我们自己下载的**——用户输入的是链接（http/https）才删；
     //      用户自己拖进来的本地视频**永远不碰**。
-    //   ② 只删项目自己 work 目录里的文件——绝不碰项目外的路径。
+    //   ② 只删项目自己 media / work 目录里的文件——绝不碰项目外的路径。
+    //      （视频实际存在 media/source.mp4，音频等中间产物在 work/，两个都要允许，
+    //        否则这条清理永远不会触发 —— 之前就写错过一次）
     //   ③ 配置里关掉就不删（output.deleteVideoAfterDone = false）。
     try {
       const fromUrl = /^https?:\/\//i.test(String(state.input || ''));
-      const inProject = mediaFile && path.resolve(mediaFile).startsWith(path.resolve(P.work));
+      const resolved = mediaFile ? path.resolve(mediaFile) : '';
+      const inProject =
+        !!resolved &&
+        (resolved.startsWith(path.resolve(P.media)) || resolved.startsWith(path.resolve(P.work)));
       if (fromUrl && inProject && cfg.output.deleteVideoAfterDone !== false && fs.existsSync(mediaFile)) {
         const mb = Math.round(fs.statSync(mediaFile).size / 1024 / 1024);
         fs.rmSync(mediaFile, { force: true });
