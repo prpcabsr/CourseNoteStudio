@@ -1,7 +1,7 @@
 // 「整章做题技巧」的确定性部分：可勾选列表、历史记录、读取。
 // 用法：node tests/summary-check.mjs
 import fs from 'node:fs';
-import { listPickable, listSummaries, loadSummary, generateSummary, planToMarkdown } from '../app/lib/summary.mjs';
+import { listPickable, listSummaries, loadSummary, generateSummary, planToMarkdown, healPlan } from '../app/lib/summary.mjs';
 import { listProjects } from '../app/lib/project.mjs';
 
 let bad = 0;
@@ -122,7 +122,37 @@ if (withSecs.length) {
   );
 }
 
-// 6) 目录形状：总结存到 data/summaries 下，属于用户数据（不进仓库）
+// 6) 裸公式自动修复：模型经常漏掉 $ 定界符，界面就会露出 _{...} ^{...}
+//    （用户报告过这个渲染问题，所以这里单独立几条断言盯住）
+const rawPlan = {
+  title: 'e^{ipz} 的用法',
+  covers: '',
+  traps: ['先看 lim_{r→0} 是否收敛'],
+  patterns: [
+    {
+      no: 1,
+      name: 'e^{ipz} 配若当引理',
+      when: 'lim_{r→0} ∫_{C_r} f(z)dz 收敛',
+      tool: 'Res_{z=a} f(z)',
+      distinguish: '',
+      steps: ['令 z=e^{iθ}'],
+      pitfalls: [],
+      examples: [{ text: '求 ∫₀^{2π} dθ', solution: 'z=e^{iθ}，代回得 2π' }],
+    },
+  ],
+};
+healPlan(rawPlan);
+const p0 = rawPlan.patterns[0];
+say(/\$[^$]*e\^\{ipz\}[^$]*\$/.test(p0.name), 'healPlan 给套路标题的裸公式补上 $ 定界符');
+say(/\$[^$]*lim_\{r→0\}[^$]*\$/.test(p0.when), 'healPlan 给 when 字段的裸公式补上定界符');
+say(/\$/.test(p0.tool) && /\$/.test(p0.steps[0]), 'healPlan 覆盖 tool 与 steps');
+say(/\$/.test(p0.examples[0].text) && /\$/.test(p0.examples[0].solution), 'healPlan 覆盖例题的题目与解题过程');
+say(/\$/.test(rawPlan.traps[0]), 'healPlan 覆盖通用易错点');
+const afterOnce = JSON.stringify(rawPlan);
+healPlan(rawPlan);
+say(JSON.stringify(rawPlan) === afterOnce, 'healPlan 是幂等的（重复调用不会越修越坏）');
+
+// 7) 目录形状：总结存到 data/summaries 下，属于用户数据（不进仓库）
 say(!fs.existsSync('app/summaries'), '总结不会写进程序目录');
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 整章总结功能检查通过');
 process.exit(bad ? 1 : 0);

@@ -74,9 +74,14 @@ const SYSTEM = `你是一位带过多届学生、非常擅长应试的大学理�
 4. **不要写"出自哪一讲、第几节、第几分钟"这类位置信息** ——
    用户明确说不要。例题里也不要带讲次 / 节次 / 时间戳。
    （材料的标题里带着这些，那只是给你定位用的，**不要写进输出**。）
-5. 数学公式一律 LaTeX；不要用 Unicode 上下标拼凑。
-6. 材料里没有的内容不要编。
-7. **写得紧凑**（输出有长度上限，写太长会被截断导致整份作废）：
+5. **每一个数学符号都必须包在 $...$ 里，一个都不能漏**（这是最常出错的地方）：
+   像 lim_{r→0} 要写成 $\lim_{r\to 0}$、e^{ipz} 要写成 $e^{ipz}$、
+   Res_{z=a} 要写成 $\operatorname{Res}_{z=a}$。
+   when / tool / distinguish / steps / pitfalls / examples **每一个字段**都要遵守。
+   程序虽然会自动补救漏掉的定界符，但你自己写对效果最好。
+6. 数学公式一律 LaTeX；不要用 Unicode 上下标拼凑。
+7. 材料里没有的内容不要编。
+8. **写得紧凑**（输出有长度上限，写太长会被截断导致整份作废）：
    - 套路控制在 **5~8 类**；
    - 每条的 when **60 字以内**、tool **60 字以内**、distinguish **40 字以内**；
    - steps 最多 **3 条**、每条 **35 字以内**；
@@ -122,6 +127,36 @@ function buildMaterial(picks) {
     }
   }
   return parts.join('\n');
+}
+
+/**
+ * 把结构化 plan 里所有文字字段的**裸公式**补上 $...$。
+ *
+ * 为什么需要：模型经常在 when / tool / steps 这些字段里漏掉定界符
+ * （写成 lim_{r→0} 而不是 $\lim_{r\to0}$），那样 KaTeX 不会渲染，界面上就露出
+ * 一堆 _{...} ^{...}。用现成的 wrapBareLatex（笔记那边一直在用）来补。
+ * 这个函数是**幂等**的，所以在生成时和读取时都调用一遍也安全 ——
+ * 这样用户以前生成的总结打开时也会被修好。
+ */
+export function healPlan(plan) {
+  if (!plan || !Array.isArray(plan.patterns)) return plan;
+  const h = (s) => titleMath(String(s == null ? '' : s));
+  plan.title = h(plan.title);
+  plan.covers = h(plan.covers);
+  for (const p of plan.patterns) {
+    p.name = h(p.name);
+    p.when = h(p.when);
+    p.tool = h(p.tool);
+    p.distinguish = h(p.distinguish);
+    p.steps = Array.isArray(p.steps) ? p.steps.map(h) : [];
+    p.pitfalls = Array.isArray(p.pitfalls) ? p.pitfalls.map(h) : [];
+    for (const e of p.examples || []) {
+      e.text = h(e.text);
+      e.solution = h(e.solution);
+    }
+  }
+  plan.traps = Array.isArray(plan.traps) ? plan.traps.map(h) : [];
+  return plan;
 }
 
 /** 从模型返回里抠出 JSON（模型有时会裹一层代码块或说明文字）。 */
@@ -241,6 +276,8 @@ export async function generateSummary({ picks, cfg = loadConfig(), onEvent = () 
   plan.title = String(plan.title || '做题技巧手册');
   plan.covers = String(plan.covers || '');
   plan.traps = Array.isArray(plan.traps) ? plan.traps.map(String) : [];
+  // 把模型漏掉 $ 定界符的裸公式补上（幂等，见 healPlan 注释）
+  healPlan(plan);
 
   const markdown = planToMarkdown(plan);
   if (markdown.length < 80) throw new Error('生成的内容太短，请重试');
@@ -399,7 +436,10 @@ export function loadSummary(id) {
   const safe = String(id || '').replace(/[^\w-]/g, '');
   const f = path.join(DIR, safe + '.json');
   if (!fs.existsSync(f)) return null;
-  return readJson(f);
+  const d = readJson(f);
+  // 读的时候也修一次裸公式：用户以前生成的总结（在我加这个修复之前）
+  // 打开时同样能被修好，不用重新生成。
+  return d ? healPlan(d) : null;
 }
 
 /** 列出所有任务 + 它们的章节，供界面勾选（跨任务挑节用）。 */
