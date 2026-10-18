@@ -51,9 +51,10 @@ export const DEFAULTS = {
   },
   output: {
     courseName: '',
-    // PDF 默认只保留核心内容；板书截图/板书时间线/讲稿都在网页「笔记章节」里看，
-    // 想把它们也放进 PDF，就在设置里打开对应开关。
-    includeBoardImages: false,
+    // 板书截图默认放进 PDF：电路图、几何图、示意图这类内容，只有老师原板书才是可靠的
+    // （让模型"重画"必然出错），所以默认把板书原图带上，保证正确率。
+    // 嫌 PDF 太大可以在设置里关掉。
+    includeBoardImages: true,
     includeBoardTimeline: false,
     includeTranscript: false,
     includeTimestamp: true,

@@ -716,6 +716,26 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
   box-shadow: 0 24px 60px -20px rgba(8, 16, 32, .5);
 }
 .modal.wide { width: min(880px, 94vw); }
+/* 问 AI：改成右侧窄面板，不再遮满全屏、也不挡笔记
+   （pointer-events:none 让点在面板外的位置照常落到笔记上，可以一边看一边问） */
+#askMask {
+  background: transparent;
+  justify-content: flex-end;
+  align-items: stretch;
+  pointer-events: none;
+}
+#askMask .ask-modal {
+  pointer-events: auto;
+  width: min(420px, 92vw);
+  max-width: 92vw;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: -20px 0 44px -20px rgba(8, 16, 32, .45);
+}
+#askMask .ask-quote { max-height: 22vh; }
+#askMask .ask-answer { max-height: 46vh; overflow-y: auto; }
 /* 做题技巧内容多，单独放大：宽度近全屏、高度近满屏，正文也放大一档 */
 .modal.xwide { width: min(1600px, 97vw); max-width: 97vw; height: 93vh; max-height: 93vh; }
 .modal.xwide .modal-body { padding: 18px 26px 24px; }

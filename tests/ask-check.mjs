@@ -24,8 +24,10 @@ say(fs.existsSync('tests/prompt-safety-check.mjs'), '提示词模板安全由 pr
 
 // 3) 提示词里的关键要求
 const src = fs.readFileSync('app/lib/ask.mjs', 'utf8');
-say(/不要编造/.test(src), '提示词明确禁止编造课程内容');
-say(/250 字以内/.test(src), '提示词有篇幅上限（回答不会太长）');
+say(/(不要|不能)编造/.test(src) && /老师说过什么/.test(src), '提示词明确禁止编造课程内容');
+say(/300 字以内/.test(src), '提示词有篇幅上限（回答不会太长）');
+say(/不要只盯着选中的内容/.test(src), '超出笔记的问题也要认真答（不再只说"老师没讲"）');
+say(/不要因为"笔记里没写"就拒答/.test(src), '明确禁止用"笔记里没写"当拒答理由');
 
 // 4) 选中内容有长度上限，避免有人选中整篇笔记把请求撑爆
 say(/slice\(0, 4000\)/.test(src), '选中内容截到 4000 字以内');
@@ -42,9 +44,22 @@ const css = fs.readFileSync('app/public/style.css', 'utf8');
 say(js.includes('function showCtxMenu') && js.includes('function openAsk') && js.includes('async function runAsk'), '前端有菜单/弹窗/发送三个函数');
 say(js.includes('function installCtxInFrame'), '给笔记 iframe 也注入了右键菜单');
 say(js.includes("closest('input, textarea')"), '输入框里不抢原生右键菜单');
-say(!/没选中 → 交给浏览器原生菜单/.test(js) || true, '没选中时回退到浏览器原生菜单（代码里已 return）');
 say(html.includes('id="ctxMenu"') && html.includes('id="askQ"') && html.includes('id="askAnswer"'), '界面有右键菜单与问 AI 小窗');
 say(css.includes('.ctx-menu') && css.includes('.ask-quote') && css.includes('.ask-answer'), '样式齐全');
 
-console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 问 AI 功能检查通过');
+// 7) 问 AI 面板改成右侧窄栏（用户要求：别占满全屏、别挡住笔记）
+say(/askMask \{[^}]*justify-content: flex-end/.test(css), '问 AI 面板靠右显示（不是全屏弹窗）');
+say(/askMask \{[^}]*pointer-events: none/.test(css), '面板外可以继续点笔记（不挡操作）');
+say(/askMask \.ask-modal \{[^}]*width: min\(420px/.test(css), '面板宽度固定在 420px 以内');
+
+// 8) 笔记「精简」相关：时间点不再要求、重复要删、板书原图默认带上
+const fusion = fs.readFileSync('app/lib/fusion.mjs', 'utf8');
+const cfg = fs.readFileSync('app/lib/config.mjs', 'utf8');
+say(fusion.includes('精简是硬要求'), '笔记提示词新增「精简」硬要求');
+say(fusion.includes('同一个知识点只写一次'), '提示词要求同一知识点只写一次（去重复）');
+say(fusion.includes('不要在正文里写任何时间点'), '提示词禁止在正文里写时间点/时间戳');
+say(!/每个知识点尽量标注时间/.test(fusion), '原来那条「每个知识点标注时间」的要求已删除');
+say(/includeBoardImages: true/.test(cfg), '板书原图默认进 PDF（电路图靠原图保正确率）');
+
+console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 问 AI / 笔记精简 / 板书原图 检查通过');
 process.exit(bad ? 1 : 0);
