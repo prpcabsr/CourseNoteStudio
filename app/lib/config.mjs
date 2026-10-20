@@ -51,10 +51,11 @@ export const DEFAULTS = {
   },
   output: {
     courseName: '',
-    // 板书截图默认放进 PDF：电路图、几何图、示意图这类内容，只有老师原板书才是可靠的
-    // （让模型"重画"必然出错），所以默认把板书原图带上，保证正确率。
-    // 嫌 PDF 太大可以在设置里关掉。
-    includeBoardImages: true,
+    // 板书原图：**默认关闭**（普通板书已经被识别成文字了，再贴图纯属重复，还会把页面撑爆）。
+    // 打开后**只附"文字表达不了"的板书** —— 电路图、示意图、框图、坐标曲线、几何图这类，
+    // 判断依据是这块板书的识别描述里有没有"在画图"的信号（电路图/示意图/波形/坐标/相量…）。
+    // 电路课建议打开（保证电路图不被"重画"出错）；纯文字课不用开。
+    includeBoardImages: false,
     includeBoardTimeline: false,
     includeTranscript: false,
     includeTimestamp: true,

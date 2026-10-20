@@ -59,7 +59,9 @@ say(fusion.includes('精简是硬要求'), '笔记提示词新增「精简」硬
 say(fusion.includes('同一个知识点只写一次'), '提示词要求同一知识点只写一次（去重复）');
 say(fusion.includes('不要在正文里写任何时间点'), '提示词禁止在正文里写时间点/时间戳');
 say(!/每个知识点尽量标注时间/.test(fusion), '原来那条「每个知识点标注时间」的要求已删除');
-say(/includeBoardImages: true/.test(cfg), '板书原图默认进 PDF（电路图靠原图保正确率）');
+// 板书配图：默认必须关（成稿预览保持干净），打开后只附"图型"板书
+say(/includeBoardImages: false/.test(cfg), '板书原图默认关闭（成稿预览不要普通板书截图）');
+say(fusion.includes('looksLikeFigureImage'), '打开板书原图时只附电路图/示意图/曲线这类图型板书');
 
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 问 AI / 笔记精简 / 板书原图 检查通过');
 process.exit(bad ? 1 : 0);

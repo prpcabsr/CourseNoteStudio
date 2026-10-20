@@ -276,10 +276,52 @@ async function mergeNotes({ sections, meta, cfg, cacheDir, onEvent, signal, bust
   return obj;
 }
 
-/** 把板书抓拍分配到对应时间窗（每个窗口最多若干张，优先保留被擦除前的完整板书）。 */
-function pickImages(w, max = 4) {
-  const boards = w.snapshots.filter((s) => (s.ocr?.text || '').trim().length > 1 && s.imagePath);
+/**
+ * 判断这块板书里有没有"文字表达不了"的内容（电路图 / 示意图 / 框图 / 坐标曲线 / 几何图）。
+ *
+ * 为什么需要：普通板书已经被识别成文字并整理进笔记了，再贴一张原图纯属重复，
+ * 还会把预览和 PDF 撑得很长（用户明确说过不要）。只有图型内容才值得贴原图 ——
+ * 因为让模型"重画电路图"必然出错，而原图是可靠的。
+ *
+ * 判断依据是这块板书的识别描述（ocr.text / title / layout）里有没有"在画图"的信号词。
+ * 只认"画图"类的词，不认"电路""数学"这种主题词 —— 否则一块只在讲电路理论的文字板书也会被误贴。
+ */
+const FIGURE_WORDS = [
+  '电路图', '示意图', '原理图', '框图', '接线图', '等效电路', '电路符号',
+  '波形图', '波形', '曲线图', '坐标轴', '横轴', '纵轴', '相量图', '矢量图', '向量图',
+  '几何图', '三角形', '梯形', '扇形', '圆圈', '圆弧', '画了', '画着', '画成',
+  '图示', '如图', '下图', '上图', '左图', '右图', '看图',
+  '三极管', '二极管', '运放', '运算放大器', '场效应管', '晶体管', '电阻的符号', '电容的符号', '电感的符号',
+  '节点标', '箭头表示', '连线', '接线', '网格图', '方框图', '流程图',
+];
+const FIGURE_NEGATIVE = ['纯文字', '只有文字', '没有图', '无图'];
+
+/** 这块板书看起来是不是"图型"板书（值得贴原图）。 */
+export function looksLikeFigureImage(snapshot) {
+  const ocr = snapshot?.ocr || {};
+  const hay = [ocr.text, ocr.title, ocr.layout].map((x) => String(x || '')).join('\n');
+  if (!hay.trim()) return false;
+  if (FIGURE_NEGATIVE.some((k) => hay.includes(k))) return false;
+  let hits = 0;
+  for (const k of FIGURE_WORDS) if (hay.includes(k)) hits++;
+  return hits >= 1;
+}
+
+/**
+ * 把板书抓拍分配到对应时间窗。
+ * @param {object} w 时间窗
+ * @param {number} max 最多几张
+ * @param {boolean} figuresOnly 只挑"图型"板书（includeBoardImages 打开时用）
+ */
+function pickImages(w, max = 4, figuresOnly = true) {
+  let boards = w.snapshots.filter((s) => (s.ocr?.text || '').trim().length > 1 && s.imagePath);
   if (!boards.length) return [];
+  // 打开"板书原图"时，只留真正带图的板书：文字板书已经是笔记正文了，不重复贴图
+  if (figuresOnly) {
+    const figs = boards.filter((b) => looksLikeFigureImage(b));
+    if (!figs.length) return [];
+    boards = figs;
+  }
   const byGen = new Map();
   for (const b of boards) {
     const arr = byGen.get(b.generation) || [];
@@ -332,7 +374,8 @@ export async function synthesize({ transcript, snapshots, duration, meta, cfg, c
 
   const finalSections = sections.map((s, i) => {
     const w = windows[i];
-    const images = pickImages(w);
+    // 只有打开"板书原图"开关时才附图，而且只附真正带图的板书（文字板书不重复贴图）
+    const images = pickImages(w, 4, !!cfg?.output?.includeBoardImages);
     let md = s.markdown;
     const newTitle = titleMap.get(i);
     if (newTitle) {
