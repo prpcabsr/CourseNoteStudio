@@ -15,6 +15,7 @@ import { generateSupplements, loadSupplements } from './supplement.mjs';
 import { auditNotes, loadAudit } from './audit.mjs';
 import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice, deleteSummary } from './summary.mjs';
 import { askAbout } from './ask.mjs';
+import { kbStatus, kbSearch, kbStats, kbIngest } from './kb.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -434,18 +435,69 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
         return send(res, 200, { projects: listPickable(listProjects()) });
       }
       if (p === '/api/ask' && req.method === 'POST') {
-        // 选中一段内容问 AI（不存历史、不改任何笔记）
+        // 选中一段内容问 AI（不存历史、不改任何笔记）。
+        // 知识库可用时，先用问题检索全库笔记，把最相关的几段一并给模型 ——
+        // 这样问一道题时能引用你**所有笔记**，而不只是选中的那一段。
         const body = await readBody(req);
         try {
+          let refs = [];
+          if (body.useKb !== false && kbStatus().available) {
+            const hit = await kbSearch(String(body.question || ''), 6);
+            if (hit.ok) {
+              refs = hit.hits
+                .filter((h) => h.distance == null || h.distance < 1.25)
+                .slice(0, 6)
+                .map((h) => ({
+                  project: h.project,
+                  section: h.section,
+                  text: String(h.text || '').slice(0, 600),
+                }));
+            }
+          }
           const r = await askAbout({
             question: body.question,
             context: body.context,
+            refs,
             cfg: loadConfig(),
             onEvent: (ev) => broadcast(ev),
           });
-          return send(res, 200, { ok: true, answer: r.answer });
+          return send(res, 200, {
+            ok: true,
+            answer: r.answer,
+            kb: { available: kbStatus().available, used: refs.length > 0, count: refs.length },
+          });
         } catch (e) {
           return send(res, 500, { error: e.message });
+        }
+      }
+      // ---- 知识库（seekdb / OceanBase 系向量库）
+      if (p === '/api/kb/stats' && req.method === 'GET') {
+        try {
+          return send(res, 200, await kbStats());
+        } catch (e) {
+          return send(res, 500, { ok: false, error: e.message });
+        }
+      }
+      if (p === '/api/kb/search' && (req.method === 'GET' || req.method === 'POST')) {
+        const bodyIn = req.method === 'POST' ? await readBody(req) : {};
+        const q = req.method === 'GET' ? url.searchParams.get('q') || '' : bodyIn.q || '';
+        const kRaw = req.method === 'GET' ? url.searchParams.get('k') : bodyIn.k;
+        const k = Number(kRaw || 8) || 8;
+        try {
+          return send(res, 200, await kbSearch(q, Math.max(1, Math.min(30, k))));
+        } catch (e) {
+          return send(res, 500, { ok: false, error: e.message, hits: [] });
+        }
+      }
+      if (p === '/api/kb/ingest' && req.method === 'POST') {
+        const body = await readBody(req);
+        const st = kbStatus();
+        if (!st.available) return send(res, 400, { ok: false, error: st.hint || '知识库不可用' });
+        try {
+          const r = await kbIngest({ reset: !!body.reset });
+          return send(res, r.ok ? 200 : 500, r);
+        } catch (e) {
+          return send(res, 500, { ok: false, error: e.message });
         }
       }
       if (p === '/api/summary/practice' && req.method === 'POST') {

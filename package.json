@@ -44,7 +44,13 @@
     "test:audit": "node tests/audit-check.mjs",
     "test:correction": "node tests/correction-check.mjs",
     "test:audit-fix": "node tests/audit-fix-e2e.mjs",
-    "test:summary": "node tests/summary-check.mjs"
+    "test:summary": "node tests/summary-check.mjs",
+    "kb:setup": "node app/kb-setup.mjs",
+    "kb:init": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py init",
+    "kb:ingest": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py ingest --reset",
+    "kb:search": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py search --k 8 --q",
+    "kb:stats": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py stats",
+    "test:kb": "node tests/kb-check.mjs"
   },
   "engines": {
     "node": ">=20"

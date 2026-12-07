@@ -1170,14 +1170,23 @@ async function runAsk() {
   }
   const btn = $('#askGo');
   btn.disabled = true;
-  $('#askStatus').textContent = '正在问 AI…（通常几秒）';
+  $('#askStatus').textContent = '正在检索笔记并问 AI…（通常几秒）';
   try {
     const r = await api.post('/api/ask', { question: q, context: askContext });
     const box = $('#askAnswer');
     box.classList.remove('hidden');
     box.textContent = r.answer || '';
     renderMath(box);
-    $('#askStatus').textContent = '✓ 回答好了';
+    // 知识库有没有真的参与：让用户看得见
+    const kb = r.kb || {};
+    if (kb.used) {
+      const tip = document.createElement('div');
+      tip.className = 'tiny';
+      tip.style.marginTop = '8px';
+      tip.textContent = `🧠 已从知识库检索到 ${kb.count} 段相关笔记，一并交给了模型`;
+      box.appendChild(tip);
+    }
+    $('#askStatus').textContent = kb.used ? `✓ 回答好了（引用了 ${kb.count} 段笔记）` : '✓ 回答好了';
     $('#askAgain').classList.remove('hidden');
   } catch (e) {
     $('#askStatus').textContent = '问失败了：' + e.message;
@@ -1213,6 +1222,83 @@ function installCtxInFrame() {
     showCtxMenu(box.left + e.clientX, box.top + e.clientY, t);
   });
   doc.addEventListener('mousedown', () => hideCtxMenu());
+}
+
+/* ─────────────── 知识库（seekdb / OceanBase 向量检索） ─────────────── */
+
+let kbAvailable = false;
+
+async function refreshKb() {
+  const st = $('#kbState');
+  if (!st) return;
+  try {
+    const r = await api.get('/api/kb/stats');
+    kbAvailable = !!r.available;
+    if (!r.available) {
+      st.textContent = '未安装（可选功能）';
+      return;
+    }
+    if (r.ok) st.textContent = `已就绪 · ${r.count == null ? '若干' : r.count} 段`;
+    else st.textContent = '已安装，尚未建索引';
+  } catch {
+    st.textContent = '检查失败';
+  }
+}
+
+async function rebuildKb() {
+  const btn = $('#btnKbRebuild');
+  const st = $('#kbState');
+  btn.disabled = true;
+  st.textContent = '正在切片 + 向量化入库…';
+  try {
+    const r = await api.post('/api/kb/ingest', { reset: true });
+    if (r.ok) {
+      st.textContent = `已就绪 · ${r.chunks} 段（${(r.took_ms / 1000).toFixed(1)} 秒）`;
+      toast(`知识库重建完成：${r.chunks} 段`, 'ok');
+    } else {
+      st.textContent = '重建失败';
+      toast('重建失败：' + (r.error || '未知错误'), 'err');
+    }
+  } catch (e) {
+    st.textContent = '重建失败';
+    toast('重建失败：' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function testKb() {
+  const box = $('#kbHits');
+  const q = (($('#searchInput') && $('#searchInput').value.trim()) || ($('#askQ') && $('#askQ').value.trim()) || '').trim();
+  if (!q) {
+    toast('先在搜索框里输入几个关键词，再点检索测试', 'err');
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="tiny">检索中…</p>';
+  try {
+    const r = await api.post('/api/kb/search', { q, k: 5 });
+    if (!r.ok) {
+      box.innerHTML = `<p class="tiny">检索失败：${esc(r.error || '')}</p>`;
+      return;
+    }
+    if (!r.hits.length) {
+      box.innerHTML = '<p class="tiny">没有命中（可能还没建索引，先点「重建索引」）</p>';
+      return;
+    }
+    box.innerHTML = r.hits
+      .map(
+        (h) => `<div class="kb-hit">
+        <div class="kb-where">${esc(h.project || '')} · ${esc(h.section || '')}${
+          h.kind === 'example' ? ' · 例题' : h.kind === 'pattern' ? ' · 套路' : ''
+        }<span class="kb-dist">${h.distance == null ? '' : '距离 ' + h.distance.toFixed(3)}</span></div>
+        ${esc(String(h.text || '').slice(0, 180))}${String(h.text || '').length > 180 ? '…' : ''}
+      </div>`,
+      )
+      .join('');
+  } catch (e) {
+    box.innerHTML = `<p class="tiny">检索失败：${esc(e.message)}</p>`;
+  }
 }
 
 /* ─────────────── 整章做题技巧 ─────────────── */
@@ -2933,6 +3019,10 @@ function bind() {
   $('#btnCloseDrawer').onclick = closeDrawer;
   $('#drawerMask').onclick = closeDrawer;
   $('#btnSaveCfg').onclick = saveCfg;
+  // 知识库（可选）：重建索引 / 检索测试
+  $('#btnKbRebuild').onclick = rebuildKb;
+  $('#btnKbTest').onclick = testKb;
+  refreshKb();
   $('#btnStopVlm').onclick = async () => { try { await api.post('/api/vlm/stop', {}); toast('已停止视觉引擎，显存已释放', 'ok'); } catch (e) { toast(e.message, 'err'); } };
   $('#btnInstallCore').onclick = () => install(['ytdlp', 'ffmpeg', 'llamacpp-vulkan', 'sherpa', 'asr-sensevoice', 'asr-vad', 'asr-punct', 'vlm-qwen3vl-4b']);
   $('#btnInstallAll').onclick = () => install(['ytdlp', 'ffmpeg', 'llamacpp-vulkan', 'llamacpp-cpu', 'sherpa', 'asr-sensevoice', 'asr-vad', 'asr-punct', 'vlm-qwen3vl-4b', 'vlm-qwen25vl-3b']);

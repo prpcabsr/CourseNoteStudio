@@ -662,6 +662,23 @@ body.ai-open .main { margin-right: var(--ai-w, 400px); }
   background: #eef9f1; border: 1px solid #bfe3c8; white-space: pre-wrap;
 }
 
+/* ── 知识库（seekdb 向量检索）小面板 ── */
+.kb-box {
+  margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--bg-soft);
+}
+.kb-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.kb-head b { font-size: 13.5px; }
+.kb-box .tiny { line-height: 1.7; }
+.kb-actions { flex-wrap: wrap; margin-top: 8px; }
+.kb-hits { margin-top: 8px; }
+.kb-hit {
+  padding: 7px 9px; margin: 6px 0; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); font-size: 12.5px; line-height: 1.65;
+}
+.kb-hit .kb-where { color: var(--text-3); font-size: 11.5px; margin-bottom: 2px; }
+.kb-hit .kb-dist { float: right; color: var(--text-3); font-size: 11px; }
+
 /* 发现新版本时的提示条 */
 .ver-banner {
   position: fixed; left: 50%; transform: translateX(-50%); top: 70px; z-index: 60;

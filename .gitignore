@@ -24,3 +24,10 @@ desktop.ini
 
 # 软著申请材料（由 app/make-copyright.mjs 生成，属用户材料）
 软著材料/
+
+# 知识库的 Python 环境（pyseekdb 自带原生运行时，几百 MB，由 npm run kb:setup 生成）
+.kb-venv/
+
+# 比赛投稿材料里的大文件（PPT/视频按需自己备份，不进仓库）
+比赛材料/*.pptx
+比赛材料/*.mp4

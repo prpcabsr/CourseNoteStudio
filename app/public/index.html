@@ -570,6 +570,16 @@
       <label class="chk-line"><input type="checkbox" id="cfgIncludeTranscript"> PDF 里附完整讲稿</label>
       <label class="chk-line"><input type="checkbox" id="cfgIncludeBoardImages"> PDF 里插入板书配图</label>
       <label class="chk-line"><input type="checkbox" id="cfgIncludeBoardTimeline"> PDF 里附板书全时间线</label>
+
+      <div class="kb-box" id="kbBox">
+        <div class="kb-head"><b>🧠 知识库</b><span class="tiny" id="kbState">检查中…</span></div>
+        <p class="tiny">把笔记与做题技巧切片写入 <b>seekdb</b>（OceanBase 系向量库，嵌入式运行，无需 Docker）。「问 AI」会先用你的问题检索<b>全部笔记</b>，再把最相关的片段交给模型 —— 从单段问答升级为个人知识库问答。</p>
+        <div class="row gap kb-actions">
+          <button class="btn small" id="btnKbRebuild">重建索引</button>
+          <button class="btn small ghost" id="btnKbTest">检索测试</button>
+        </div>
+        <div class="kb-hits hidden" id="kbHits"></div>
+      </div>
     </div>
     <p class="tiny">板书截图与时间线默认只放在网页「笔记章节」里看，这样 PDF 更干净；需要打印出来才勾选上面的选项。字体与纸张改完点「保存设置」，再到任务里点一次「重新排版」生效。</p>
 
