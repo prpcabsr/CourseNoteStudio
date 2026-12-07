@@ -77,30 +77,51 @@ function runKb(args, { timeoutMs = 120000 } = {}) {
   });
 }
 
-/** 语义检索：返回 [{text, project, section, kind, distance}] */
-export async function kbSearch(query, k = 8) {
-  const r = await runKb(['search', '--q', String(query || ''), '--k', String(k)], { timeoutMs: 60000 });
+/**
+ * 语义检索。
+ * @param {string} query
+ * @param {number} k
+ * @param {{ns?:'notes'|'problems', year?:number, code?:string, level?:string, method?:string}} opts
+ */
+export async function kbSearch(query, k = 8, opts = {}) {
+  const args = ['search', '--q', String(query || ''), '--k', String(k), '--ns', opts.ns || 'notes'];
+  if (opts.year) args.push('--year', String(opts.year));
+  if (opts.code) args.push('--code', String(opts.code));
+  if (opts.level) args.push('--level', String(opts.level));
+  if (opts.method) args.push('--method', String(opts.method));
+  const r = await runKb(args, { timeoutMs: 60000 });
   if (!r.ok) return { ok: false, error: r.error, hits: [] };
   return {
     ok: true,
+    ns: r.ns || opts.ns || 'notes',
     q: r.q,
     hits: (r.hits || []).map((h) => ({
       text: String(h.text || ''),
       project: String(h.meta?.project || ''),
       section: String(h.meta?.section || ''),
       kind: String(h.meta?.kind || ''),
+      year: h.meta?.year == null ? null : Number(h.meta.year),
+      code: h.meta?.code == null ? '' : String(h.meta.code),
+      title: String(h.meta?.title || ''),
+      methods: String(h.meta?.methods || ''),
+      level: String(h.meta?.level || ''),
       distance: typeof h.distance === 'number' ? h.distance : null,
     })),
   };
 }
 
-export async function kbStats() {
+export async function kbStats(ns = 'notes') {
   const st = kbStatus();
   if (!st.available) return { ok: false, available: false, error: st.hint };
-  const r = await runKb(['stats'], { timeoutMs: 60000 });
+  const r = await runKb(['stats', '--ns', ns], { timeoutMs: 60000 });
   return { available: true, ...r };
 }
 
-export async function kbIngest({ reset = false } = {}) {
-  return runKb(['ingest', ...(reset ? ['--reset'] : [])], { timeoutMs: 15 * 60 * 1000 });
+export async function kbIngest({ reset = false, ns = 'all' } = {}) {
+  return runKb(['ingest', '--ns', ns, ...(reset ? ['--reset'] : [])], { timeoutMs: 15 * 60 * 1000 });
+}
+
+/** 题库按方法族 / 年份的分布（直接读 problems/*.md，不连数据库）。 */
+export async function kbTaxonomy() {
+  return runKb(['taxonomy', '--json'], { timeoutMs: 60000 });
 }

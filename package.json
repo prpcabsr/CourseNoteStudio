@@ -46,10 +46,14 @@
     "test:audit-fix": "node tests/audit-fix-e2e.mjs",
     "test:summary": "node tests/summary-check.mjs",
     "kb:setup": "node app/kb-setup.mjs",
-    "kb:init": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py init",
-    "kb:ingest": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py ingest --reset",
+    "kb:init": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py init --ns all",
+    "kb:ingest": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py ingest --reset --ns all",
+    "kb:ingest:notes": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py ingest --reset --ns notes",
+    "kb:ingest:problems": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py ingest --reset --ns problems",
     "kb:search": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py search --k 8 --q",
-    "kb:stats": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py stats",
+    "kb:problems": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py search --ns problems --k 5 --q",
+    "kb:taxonomy": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py taxonomy",
+    "kb:stats": ".kb-venv\\Scripts\\python.exe app/lib/kb/kb.py stats --ns all",
     "test:kb": "node tests/kb-check.mjs"
   },
   "engines": {

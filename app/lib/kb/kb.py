@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""课程笔记知识库（CourseNoteStudio KB）。
+"""知识库（CourseNoteStudio KB）：两个集合，一套检索。
 
-把课堂笔记 / 做题技巧切片、向量化，存进 **seekdb**（OceanBase 开源的单机嵌入式向量数据库）
-做语义检索。产品里两个地方用它：
-
-1. 「问 AI」：先用问题去检索最相关的笔记片段，再把片段作为上下文交给大模型 —— 
-   这样问一道题时，模型能引用**你自己所有笔记**里的内容，而不只是你选中的那一段。
-2. 「做题技巧」：按语义找相似的知识点 / 相似题。
+1. **笔记库 cns_notes** —— 课堂笔记 / 做题技巧切片。产品里两处用它：
+   「问 AI」先用问题检索全库再把片段交给模型；「做题技巧」按语义找相似知识点。
+2. **题库 cns_problems** —— 国赛真题（problems/*.md）。用于「读题 → 候选方法族」：
+   给出相似真题、方法族、踩坑清单。
 
 子命令：
-  probe                 打印 pyseekdb 的 API 轮廓（首次环境适配用）
-  init                  建库与集合
-  ingest [--reset]      扫描 data/projects + data/summaries，切片入库
-  search --q 词 [--k 8] 语义检索
-  stats                 统计
+  probe                    打印环境与集合状态
+  init [--ns all]          建库与集合
+  ingest [--ns notes|problems|all] [--reset]   切片入库
+  search --q 词 [--k 8] [--ns …] [--year 2023] [--code A] [--method 优化]
+  stats [--ns …]           统计
+  taxonomy                 按方法族 / 年份统计题库（不连数据库）
 
-向量化：默认用**本地轻量嵌入**（字符 n-gram 哈希 + L2 归一化，512 维），
+向量化：默认用**本地轻量嵌入**（字符 n-gram 哈希 + L2 归一化，384 维），
 不依赖任何外部 embedding 服务；换 AI_EMBED / bge-m3 只需替换 embed_texts()。
 
 本文件只依赖 pyseekdb + numpy，装在项目自己的 .kb-venv 里，不动系统 Python。
@@ -42,7 +41,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))  # CourseNoteStudio/
 DATA = os.path.join(ROOT, "data")
 DB_PATH = os.path.join(DATA, "kb", "seekdb")
-COLLECTION = "cns_notes"
+PROBLEMS_DIR = os.path.join(ROOT, "problems")
+# 两个集合共用同一套 384 维 schema，只是数据不同
+COLLECTIONS = {"notes": "cns_notes", "problems": "cns_problems"}
 
 
 # ---------------------------------------------------------------- 向量化
@@ -186,6 +187,91 @@ def collect_docs():
     return docs
 
 
+# ---------------------------------------------------------------- 题库
+def _parse_frontmatter(text):
+    """极简 frontmatter 解析：只认 `key: value` 与 `key: [a, b]`，不引入 PyYAML。"""
+    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", text, re.S)
+    if not m:
+        return {}, text
+    raw, body = m.group(1), text[m.end():]
+    meta = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        k, _, v = line.partition(":")
+        if not _:
+            continue
+        k, v = k.strip(), v.strip()
+        v = re.sub(r"\s+#.*$", "", v).strip()
+        if v.startswith("[") and v.endswith("]"):
+            inner = v[1:-1].strip()
+            meta[k] = [x.strip().strip('"').strip("'") for x in inner.split(",") if x.strip()] if inner else []
+        else:
+            meta[k] = v.strip('"').strip("'")
+    return meta, body
+
+
+def collect_problems():
+    """读 problems/*.md：每道题至少进一条「元数据块」（标题+方法族+标签），
+    题面补全（status: text-ready）后再进正文切片。"""
+    docs = []
+    for f in sorted(glob.glob(os.path.join(PROBLEMS_DIR, "*.md"))):
+        if os.path.basename(f).startswith("_"):
+            continue
+        try:
+            raw = open(f, "r", encoding="utf-8").read()
+        except Exception:
+            continue
+        meta, body = _parse_frontmatter(raw)
+        year_raw, code = str(meta.get("year") or ""), str(meta.get("code") or "")
+        if not year_raw.isdigit() or not code:
+            continue
+        year = int(year_raw)
+        title = str(meta.get("title") or "")
+        methods = meta.get("methods") or []
+        tags = meta.get("tags") or []
+        level = str(meta.get("level") or "")
+        status = str(meta.get("status") or "meta-only")
+        base = "%d-%s" % (year, code)
+
+        head = "「%d %s %s」" % (year, code, title)
+        if level:
+            head += "（%s组）" % level
+        head += "。"
+        if methods:
+            head += "方法族：" + "、".join(methods) + "。"
+        if tags:
+            head += "标签：" + "、".join(tags) + "。"
+        base_meta = {
+            "year": year,
+            "code": code,
+            "title": title,
+            "level": level,
+            "methods": "，".join(methods),
+            "status": status,
+            "kind": "meta",
+            "section": "%d %s" % (year, code),
+        }
+        docs.append({"id": base + ":meta", "text": head, "meta": base_meta})
+
+        if status == "text-ready":
+            for i, ch in enumerate(_chunks(body)):
+                m2 = dict(base_meta)
+                m2["kind"] = "text"
+                docs.append({"id": "%s:t%d" % (base, i), "text": ch, "meta": m2})
+    return docs
+
+
+def collect_all(ns):
+    """ns: notes / problems / all"""
+    if ns == "notes":
+        return {"notes": collect_docs()}
+    if ns == "problems":
+        return {"problems": collect_problems()}
+    return {"notes": collect_docs(), "problems": collect_problems()}
+
+
 # ---------------------------------------------------------------- seekdb
 DB_NAME = "cns"
 
@@ -218,18 +304,20 @@ def get_client():
     return pyseekdb.Client(path=DB_PATH, database=DB_NAME)
 
 
-def get_collection(client, create=False, recreate=False):
-    """取集合；recreate=True 时先删再按 DIM 维显式建（默认 schema 是 384 维，对不上会报 1210）。"""
+def get_collection(client, ns="notes", create=False, recreate=False):
+    """取集合；recreate=True 时先删再建。维度必须与 DIM 一致，否则报 1210。"""
     import pyseekdb
+    name = COLLECTIONS[ns]
     if recreate:
         try:
-            client.delete_collection(COLLECTION)
+            client.delete_collection(name)
         except Exception:
             pass
-    # 维度与默认 schema 一致（384）。显式声明一次，避免不同版本默认值漂移。
+    # 维度与默认 schema 一致（384）；sync_mode=immediate 让索引**同步**更新 ——
+    # 否则入库后要等一两分钟索引才建好，演示时"重建→立刻查"会查不到东西（踩过）。
     cfg = pyseekdb.Schema(
         vector_index=pyseekdb.VectorIndexConfig(
-            hnsw=pyseekdb.HNSWConfiguration(dimension=DIM, distance="cosine")
+            hnsw=pyseekdb.HNSWConfiguration(dimension=DIM, distance="cosine", sync_mode="immediate")
         )
     )
     last = None
@@ -241,10 +329,10 @@ def get_collection(client, create=False, recreate=False):
             continue
         if fn_name == "create_collection" and not (create or recreate):
             continue
-        # 优先"只给名字"：让 seekdb 用它自带的默认 schema（384 维，正好匹配）
+        # 先带显式 schema（同步索引），失败再退回"只给名字"的默认 schema
         for kw in (
-            dict(name=COLLECTION),
-            dict(name=COLLECTION, schema=cfg),
+            dict(name=name, schema=cfg),
+            dict(name=name),
         ):
             try:
                 return fn(**kw)
@@ -273,49 +361,79 @@ def cmd_probe(_args):
     return 0
 
 
-def cmd_init(_args):
+def cmd_init(args):
     c = get_client()
-    col = get_collection(c, create=True, recreate=True)
-    print("collection ready:", getattr(col, "name", COLLECTION), "dim=", DIM)
+    ns_list = ["notes", "problems"] if args.ns == "all" else [args.ns]
+    out = []
+    for ns in ns_list:
+        col = get_collection(c, ns=ns, create=True, recreate=True)
+        out.append({"ns": ns, "collection": getattr(col, "name", COLLECTIONS[ns]), "dim": DIM})
+    print(json.dumps({"ok": True, "collections": out}, ensure_ascii=False))
     return 0
 
 
 def cmd_ingest(args):
     c = get_client()
-    col = get_collection(c, create=True, recreate=bool(args.reset))
-    docs = collect_docs()
-    if not docs:
-        print(json.dumps({"ok": False, "error": "没有可入库的文本"}, ensure_ascii=False))
-        return 1
+    groups = collect_all(args.ns)
     t0 = time.time()
-    B = 64
-    total = 0
-    for i in range(0, len(docs), B):
-        batch = docs[i:i + B]
-        col.add(
-            ids=[d["id"] for d in batch],
-            documents=[d["text"] for d in batch],
-            embeddings=embed_texts([d["text"] for d in batch]),
-            metadatas=[{"project": d["project"], "kind": d["kind"], "section": d["section"], "t": d["t"]} for d in batch],
-        )
-        total += len(batch)
-        print("  ingested %d/%d" % (total, len(docs)), file=sys.stderr)
+    result = {}
+    for ns, docs in groups.items():
+        col = get_collection(c, ns=ns, create=True, recreate=bool(args.reset))
+        if not docs:
+            result[ns] = {"ok": False, "error": "没有可入库的文本"}
+            continue
+        total = 0
+        B = 64
+        for i in range(0, len(docs), B):
+            batch = docs[i:i + B]
+            col.add(
+                ids=[d["id"] for d in batch],
+                documents=[d["text"] for d in batch],
+                embeddings=embed_texts([d["text"] for d in batch]),
+                metadatas=[
+                    d.get("meta") or {k: v for k, v in d.items() if k not in ("id", "text")}
+                    for d in batch
+                ],
+            )
+            total += len(batch)
+            print("  [%s] %d/%d" % (ns, total, len(docs)), file=sys.stderr)
+        result[ns] = {"ok": True, "docs": total, "collection": COLLECTIONS[ns]}
     print(json.dumps({
-        "ok": True, "docs": total, "chunks": len(docs),
+        "ok": all(v.get("ok") for v in result.values()),
+        "collections": result,
+        "chunks": sum(v.get("docs", 0) for v in result.values()),
         "took_ms": int((time.time() - t0) * 1000),
     }, ensure_ascii=False))
     return 0
 
 
+def _match(meta, args):
+    """结构化过滤（题库小时在 Python 侧过滤足够；大了再下推到 seekdb 的 where）。"""
+    meta = meta or {}
+    if args.year and str(meta.get("year")) != str(args.year):
+        return False
+    if args.code and str(meta.get("code") or "").upper() != str(args.code).upper():
+        return False
+    if args.level and args.level not in str(meta.get("level") or ""):
+        return False
+    if args.method and args.method not in str(meta.get("methods") or ""):
+        return False
+    return True
+
+
 def cmd_search(args):
     c = get_client()
-    col = get_collection(c, create=False)
+    col = get_collection(c, ns=args.ns, create=False)
     q = args.q.strip()
     if not q:
         print(json.dumps({"ok": False, "error": "空查询"}, ensure_ascii=False))
         return 1
+    has_filter = bool(args.year or args.code or args.level or args.method)
+    want = int(args.k)
+    # 有过滤条件时多召回一些，过滤后再截断
+    n = max(want * 4, 40) if has_filter else want
     qv = embed_texts([q])[0]
-    res = col.query(query_embeddings=[qv], n_results=int(args.k))
+    res = col.query(query_embeddings=[qv], n_results=n)
     hits = []
     try:
         ids = (res.get("ids") or [[]])[0]
@@ -323,48 +441,107 @@ def cmd_search(args):
         metas = (res.get("metadatas") or [[]])[0]
         dists = (res.get("distances") or [[]])[0]
         for i, cid in enumerate(ids):
+            meta = metas[i] if i < len(metas) else {}
+            if has_filter and not _match(meta, args):
+                continue
             hits.append({
                 "id": cid,
                 "text": docs[i] if i < len(docs) else "",
-                "meta": metas[i] if i < len(metas) else {},
+                "meta": meta,
                 "distance": dists[i] if i < len(dists) else None,
             })
+            if len(hits) >= want:
+                break
     except Exception as e:
         print(json.dumps({"ok": False, "error": "解析检索结果失败: %s" % e}, ensure_ascii=False))
         return 1
-    print(json.dumps({"ok": True, "q": q, "hits": hits}, ensure_ascii=False))
+    print(json.dumps({"ok": True, "ns": args.ns, "q": q, "hits": hits}, ensure_ascii=False))
     return 0
 
 
-def cmd_stats(_args):
+def cmd_stats(args):
     out = {"db_path": DB_PATH, "exists": os.path.isdir(DB_PATH)}
     try:
         c = get_client()
-        col = get_collection(c, create=False)
-        n = None
-        for attr in ("count", "len"):
-            fn = getattr(col, attr, None)
-            if callable(fn):
-                try:
-                    n = fn()
-                    break
-                except Exception:
-                    pass
-        out.update({"ok": True, "collection": getattr(col, "name", COLLECTION), "count": n})
+        ns_list = ["notes", "problems"] if args.ns == "all" else [args.ns]
+        cols = {}
+        for ns in ns_list:
+            try:
+                col = get_collection(c, ns=ns, create=False)
+                n = None
+                fn = getattr(col, "count", None)
+                if callable(fn):
+                    try:
+                        n = fn()
+                    except Exception:
+                        pass
+                cols[ns] = {"collection": COLLECTIONS[ns], "count": n}
+            except Exception as e:
+                cols[ns] = {"collection": COLLECTIONS[ns], "error": str(e)[:200]}
+        first = cols.get("notes") or cols.get("problems") or {}
+        out.update({"ok": True, "collections": cols, "collection": first.get("collection"), "count": first.get("count")})
     except Exception as e:
         out.update({"ok": False, "error": "%s: %s" % (type(e).__name__, e)})
     print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
+def cmd_taxonomy(_args):
+    """按方法族 / 年份统计题库（直接读文件，不连数据库）。--json 输出机器可读。"""
+    docs = collect_problems()
+    metas = [d["meta"] for d in docs if d["meta"].get("kind") == "meta"]
+    by_method, by_year, by_code, ready = {}, {}, {}, 0
+    for m in metas:
+        for fam in [x for x in str(m.get("methods") or "").split("，") if x]:
+            by_method[fam] = by_method.get(fam, 0) + 1
+        by_year[str(m.get("year"))] = by_year.get(str(m.get("year")), 0) + 1
+        by_code[str(m.get("code"))] = by_code.get(str(m.get("code")), 0) + 1
+        if str(m.get("status")) == "text-ready":
+            ready += 1
+    if _args.json:
+        print(json.dumps({
+            "ok": True,
+            "total": len(metas),
+            "text_ready": ready,
+            "by_year": by_year,
+            "by_code": by_code,
+            "by_method": by_method,
+        }, ensure_ascii=False))
+        return 0
+    print("题库：%d 道（题面已补 %d 道）" % (len(metas), ready))
+    print("\n按年份：")
+    for y in sorted(by_year):
+        print("  %s  %d 道" % (y, by_year[y]))
+    print("\n按题号：")
+    for c in sorted(by_code):
+        print("  %s 题  %d 道" % (c, by_code[c]))
+    print("\n按方法族（一道题可属多族）：")
+    for fam, n in sorted(by_method.items(), key=lambda x: (-x[1], x[0])):
+        print("  %-10s %d" % (fam, n))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="CourseNoteStudio knowledge base")
-    ap.add_argument("cmd", choices=["probe", "init", "ingest", "search", "stats"])
+    ap.add_argument("cmd", choices=["probe", "init", "ingest", "search", "stats", "taxonomy"])
+    ap.add_argument("--ns", default="notes", choices=["notes", "problems", "all"])
     ap.add_argument("--q", default="")
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--reset", action="store_true")
+    ap.add_argument("--year", type=int, default=0)
+    ap.add_argument("--code", default="")
+    ap.add_argument("--level", default="")
+    ap.add_argument("--method", default="")
+    ap.add_argument("--json", action="store_true", help="taxonomy 用：输出机器可读 JSON")
     args = ap.parse_args()
-    fn = {"probe": cmd_probe, "init": cmd_init, "ingest": cmd_ingest, "search": cmd_search, "stats": cmd_stats}[args.cmd]
+    fn = {
+        "probe": cmd_probe,
+        "init": cmd_init,
+        "ingest": cmd_ingest,
+        "search": cmd_search,
+        "stats": cmd_stats,
+        "taxonomy": cmd_taxonomy,
+    }[args.cmd]
     try:
         return fn(args)
     except Exception as e:

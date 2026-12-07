@@ -15,7 +15,7 @@ import { generateSupplements, loadSupplements } from './supplement.mjs';
 import { auditNotes, loadAudit } from './audit.mjs';
 import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice, deleteSummary } from './summary.mjs';
 import { askAbout } from './ask.mjs';
-import { kbStatus, kbSearch, kbStats, kbIngest } from './kb.mjs';
+import { kbStatus, kbSearch, kbStats, kbIngest, kbTaxonomy } from './kb.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -473,20 +473,36 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
       // ---- 知识库（seekdb / OceanBase 系向量库）
       if (p === '/api/kb/stats' && req.method === 'GET') {
         try {
-          return send(res, 200, await kbStats());
+          const ns = url.searchParams.get('ns') || 'notes';
+          return send(res, 200, await kbStats(['notes', 'problems', 'all'].includes(ns) ? ns : 'notes'));
         } catch (e) {
           return send(res, 500, { ok: false, error: e.message });
         }
       }
       if (p === '/api/kb/search' && (req.method === 'GET' || req.method === 'POST')) {
         const bodyIn = req.method === 'POST' ? await readBody(req) : {};
-        const q = req.method === 'GET' ? url.searchParams.get('q') || '' : bodyIn.q || '';
-        const kRaw = req.method === 'GET' ? url.searchParams.get('k') : bodyIn.k;
-        const k = Number(kRaw || 8) || 8;
+        const pick = (key) => (req.method === 'GET' ? url.searchParams.get(key) : bodyIn[key]);
+        const q = pick('q') || '';
+        const k = Number(pick('k') || 8) || 8;
+        const ns = pick('ns') === 'problems' ? 'problems' : 'notes';
+        const opts = { ns };
+        const year = Number(pick('year') || 0) || 0;
+        if (year) opts.year = year;
+        for (const key of ['code', 'level', 'method']) {
+          const v = pick(key);
+          if (v) opts[key] = String(v);
+        }
         try {
-          return send(res, 200, await kbSearch(q, Math.max(1, Math.min(30, k))));
+          return send(res, 200, await kbSearch(q, Math.max(1, Math.min(30, k)), opts));
         } catch (e) {
           return send(res, 500, { ok: false, error: e.message, hits: [] });
+        }
+      }
+      if (p === '/api/kb/taxonomy' && req.method === 'GET') {
+        try {
+          return send(res, 200, await kbTaxonomy());
+        } catch (e) {
+          return send(res, 500, { ok: false, error: e.message });
         }
       }
       if (p === '/api/kb/ingest' && req.method === 'POST') {
@@ -494,7 +510,8 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
         const st = kbStatus();
         if (!st.available) return send(res, 400, { ok: false, error: st.hint || '知识库不可用' });
         try {
-          const r = await kbIngest({ reset: !!body.reset });
+          const ns = ['notes', 'problems', 'all'].includes(body.ns) ? body.ns : 'all';
+          const r = await kbIngest({ reset: !!body.reset, ns });
           return send(res, r.ok ? 200 : 500, r);
         } catch (e) {
           return send(res, 500, { ok: false, error: e.message });

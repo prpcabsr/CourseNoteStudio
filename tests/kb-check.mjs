@@ -31,7 +31,7 @@ say(/不要照抄长段/.test(ask), '提示词要求引用但不照抄长段');
 // 4) Python 侧：切片 / 向量化 / 子命令齐全
 const py = fs.readFileSync('app/lib/kb/kb.py', 'utf8');
 say(/def _chunks\(/.test(py) && /def embed_texts\(/.test(py), '有切片与向量化实现');
-say(/choices=\["probe", "init", "ingest", "search", "stats"\]/.test(py), '子命令齐全（probe/init/ingest/search/stats）');
+say(/choices=\["probe", "init", "ingest", "search", "stats", "taxonomy"\]/.test(py), '子命令齐全（probe/init/ingest/search/stats/taxonomy）');
 say(/DIM = 384/.test(py) && /pyseekdb/.test(py), '使用 384 维本地向量（与 seekdb 默认 schema 一致）+ pyseekdb');
 
 // 5) 界面：设置面板里有知识库区块，问 AI 回答会显示引用数
@@ -48,9 +48,26 @@ say(fs.existsSync('app/kb-setup.mjs'), '有 npm run kb:setup 的一键安装脚�
 
 // 7) package.json 脚本
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-for (const k of ['kb:setup', 'kb:init', 'kb:ingest', 'kb:search', 'kb:stats']) {
+for (const k of ['kb:setup', 'kb:init', 'kb:ingest', 'kb:search', 'kb:stats', 'kb:problems', 'kb:taxonomy']) {
   say(!!pkg.scripts[k], `package.json 有 ${k}`);
 }
+
+// 8) 题库：文件、格式、双集合、同步索引
+const probDir = 'problems';
+const probFiles = fs.existsSync(probDir) ? fs.readdirSync(probDir).filter((f) => /^\d{4}-[ABC]\.md$/.test(f)) : [];
+say(probFiles.length === 30, `problems/ 有 30 道真题文件（实际 ${probFiles.length}）`);
+say(fs.existsSync('problems/README.md'), 'problems/README.md 说明了格式约定');
+const one = fs.existsSync('problems/2023-C.md') ? fs.readFileSync('problems/2023-C.md', 'utf8') : '';
+for (const key of ['year:', 'code:', 'title:', 'methods:', 'status:', 'traps:']) {
+  say(one.includes(key), `题目 frontmatter 含 ${key}`);
+}
+say(/COLLECTIONS = \{"notes": "cns_notes", "problems": "cns_problems"\}/.test(py), '两个集合：笔记库 + 题库');
+say(/def collect_problems\(/.test(py) && /def _parse_frontmatter\(/.test(py), '有题库收集与 frontmatter 解析');
+say(/sync_mode="immediate"/.test(py), '向量索引用同步模式（入库后立刻可查，否则要等一两分钟）');
+say(/DIM = 384/.test(py), '维度 384 与 seekdb 默认 schema 一致');
+say(server.includes("'/api/kb/taxonomy'"), '有 GET /api/kb/taxonomy');
+say(/opts\.ns/.test(fs.readFileSync('app/lib/kb.mjs', 'utf8')), 'kb.mjs 检索支持指定集合');
+say(fs.existsSync('比赛材料/04-数模题库-使用说明.md'), '有题库使用说明文档');
 
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 知识库接线检查通过');
 process.exit(bad ? 1 : 0);
