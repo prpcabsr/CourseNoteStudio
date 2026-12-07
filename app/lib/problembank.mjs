@@ -10,6 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const PROB_DIR = path.join(ROOT, 'problems');
 const CARD_DIR = path.join(ROOT, 'cards');
+const PAPER_DIR = path.join(ROOT, 'papers');
 
 /** 极简 frontmatter 解析：只认 `key: value` 与 `key: [a, b]`（与 kb.py 保持一致）。 */
 function parseFrontmatter(text) {
@@ -70,6 +71,38 @@ function scan(dir, kindOf) {
 }
 
 let cache = null;
+/** 获奖论文（由 app/pdf2text.mjs 抽出）：从 manifest 读元数据，正文按需读 txt。 */
+function scanPapers() {
+  const man = path.join(PAPER_DIR, 'manifest.json');
+  if (!fs.existsSync(man)) return [];
+  let items = [];
+  try {
+    items = JSON.parse(fs.readFileSync(man, 'utf8'));
+  } catch {
+    return [];
+  }
+  return items.map((m) => ({
+    id: String(m.id),
+    file: `papers/${m.txt || ''}`,
+    kind: 'paper',
+    year: Number(m.year) || 0,
+    code: String(m.code || ''),
+    contest: 'CUMCM',
+    title: String(m.title || m.id),
+    level: '',
+    award: String(m.award || ''),
+    methods: [],
+    tags: [],
+    pages: Number(m.pages) || 0,
+    chars: Number(m.chars) || 0,
+    scan: !!m.scan,
+    status: m.scan ? 'scan' : 'text-ready',
+    source: '',
+    body: '', // 懒加载：详情时再读 txt
+    bodyLen: Number(m.chars) || 0,
+  }));
+}
+
 /** 读取全部条目（进程内缓存 5 秒，避免每次请求都扫盘）。 */
 export function allItems() {
   const now = Date.now();
@@ -81,7 +114,7 @@ export function allItems() {
   }));
   // cards 里 kind 用文件名前缀判断更可靠
   for (const c of cards) c.kind = c.id.startsWith('code-') ? 'code' : 'style';
-  const items = [...problems, ...cards];
+  const items = [...problems, ...cards, ...scanPapers()];
   cache = { at: now, items };
   return items;
 }
@@ -89,6 +122,7 @@ export function allItems() {
 export function problemStats() {
   const items = allItems();
   const problems = items.filter((x) => x.kind === 'problem');
+  const papers = items.filter((x) => x.kind === 'paper');
   const byContest = {};
   const byMethod = {};
   const byYear = {};
@@ -99,7 +133,10 @@ export function problemStats() {
   }
   return {
     total: problems.length,
-    cards: items.length - problems.length,
+    cards: items.filter((x) => x.kind === 'style' || x.kind === 'code').length,
+    papers: papers.length,
+    scans: papers.filter((p) => p.scan).length,
+    paperChars: papers.reduce((a, p) => a + (p.bodyLen || 0), 0),
     textReady: problems.filter((p) => p.status === 'text-ready').length,
     byContest,
     byYear,
@@ -123,13 +160,22 @@ export function listProblems({ contest = '', year = 0, code = '', method = '', k
   if (year) items = items.filter((x) => x.year === Number(year));
   if (code) items = items.filter((x) => String(x.code).toUpperCase() === String(code).toUpperCase());
   if (method) items = items.filter((x) => x.methods.some((m) => m.includes(method)));
-  // 排序：真题按 年份降序 → 赛事 → 题号；卡片排最后
-  const rank = (x) => (x.kind === 'problem' ? 0 : 1);
+  // 排序：真题按 年份降序 → 赛事 → 题号；卡片居中；论文最后
+  const rank = (x) => (x.kind === 'problem' ? 0 : x.kind === 'paper' ? 2 : 1);
   items.sort((a, b) => rank(a) - rank(b) || b.year - a.year || String(a.contest).localeCompare(String(b.contest)) || a.code.localeCompare(b.code));
   return items.map(({ body, ...rest }) => rest);
 }
 
 export function getItem(id) {
-  const items = allItems();
-  return items.find((x) => x.id === String(id)) || null;
+  const it = allItems().find((x) => x.id === String(id));
+  if (!it) return null;
+  if (it.kind === 'paper' && !it.body) {
+    // 论文正文懒加载：200 本全读进来太慢，点开哪本读哪本
+    try {
+      it.body = fs.readFileSync(path.join(ROOT, it.file), 'utf8');
+    } catch {
+      it.body = '';
+    }
+  }
+  return it;
 }

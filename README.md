@@ -444,6 +444,21 @@ npm run kb:taxonomy          # 按赛事 / 方法族 / 年份统计
 **网页题库**：启动后侧栏「🗂 数模题库」或直接开 `/problems.html` —— 赛事/年份/题号/方法族筛选 +
 一句话语义检索 + 点开看题面。纯静态页，浏览不依赖向量库。
 
+### 获奖论文（第三个集合，私人数据）
+
+把历年获奖论文的 PDF 抽成文本、单独入一个集合，用于「这类题别人是怎么建模/怎么写的」检索：
+
+```bash
+node app/pdf2text.mjs         # 抽文本 → papers/*.txt + papers/manifest.json
+npm run kb:ingest:papers      # 入 cns_papers
+```
+
+- **PDF 原件不动**；抽出的文本和清单都在 `papers/`，**已 gitignore**（私人学习用，不进仓库）。
+- 扫描件（没有文字层）会被标记 `scan` 并跳过入索引 —— 实测 196 本里 100 本可检索。
+- 检索时必须显式 `include` distances，且引擎客户端要缓存：pyseekdb 返回 `distance=None`
+  会 `float(None)` 崩溃，每次重建 Client 又要 6 秒 —— 现在用常驻 worker + 缓存，
+  冷启动一次 8 秒，之后**热查询 27–490 ms**。
+
 ```
 [0.770] 2023 C题 蔬菜类商品的自动定价与补货决策   ← 需求预测，定价优化，规划
 [0.880] 2017 B题 「拍照赚钱」的任务定价           ← 优化，回归

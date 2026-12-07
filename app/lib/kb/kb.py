@@ -43,8 +43,9 @@ DATA = os.path.join(ROOT, "data")
 DB_PATH = os.path.join(DATA, "kb", "seekdb")
 PROBLEMS_DIR = os.path.join(ROOT, "problems")
 CARDS_DIR = os.path.join(ROOT, "cards")
-# 两个集合共用同一套 384 维 schema，只是数据不同
-COLLECTIONS = {"notes": "cns_notes", "problems": "cns_problems"}
+PAPERS_DIR = os.path.join(ROOT, "papers")
+# 三个集合共用同一套 384 维 schema，只是数据不同
+COLLECTIONS = {"notes": "cns_notes", "problems": "cns_problems", "papers": "cns_papers"}
 
 
 # ---------------------------------------------------------------- 向量化
@@ -303,13 +304,60 @@ def collect_cards():
     return docs
 
 
+def collect_papers():
+    """读 papers/manifest.json + papers/*.txt（由 app/pdf2text.mjs 生成）。
+    私人学习用：只在本机索引，不随仓库分发。"""
+    manifest = os.path.join(PAPERS_DIR, "manifest.json")
+    if not os.path.exists(manifest):
+        return []
+    try:
+        items = json.load(open(manifest, "r", encoding="utf-8"))
+    except Exception:
+        return []
+    docs = []
+    for it in items:
+        if it.get("scan") or not it.get("txt"):
+            continue
+        txt_path = os.path.join(PAPERS_DIR, it["txt"])
+        try:
+            text = open(txt_path, "r", encoding="utf-8").read()
+        except Exception:
+            continue
+        if len(text.strip()) < 200:
+            continue
+        base = {
+            "year": int(it.get("year") or 0),
+            "code": str(it.get("code") or ""),
+            "contest": "CUMCM",
+            "title": str(it.get("title") or it.get("id")),
+            "level": "",
+            "award": str(it.get("award") or ""),
+            "methods": "",
+            "status": "text-ready",
+            "kind": "paper",
+            "section": "%s %s" % (it.get("year") or "", it.get("code") or ""),
+        }
+        # 第一段单独入一条「题名+奖项+年份」块，方便按"哪年的什么奖"召回
+        head = "«%s» %s年 %s题 %s" % (base["title"], base["year"], base["code"] or "?", base["award"] or "")
+        docs.append({"id": "%s:p" % it["id"], "text": head, "meta": dict(base, kind="paper-head")})
+        for i, ch in enumerate(_chunks(text, max_len=700)):
+            docs.append({"id": "%s:c%d" % (it["id"], i), "text": ch, "meta": base})
+    return docs
+
+
 def collect_all(ns):
-    """ns: notes / problems / all。题库集合里同时放真题与卡片。"""
+    """ns: notes / problems / papers / all。"""
     if ns == "notes":
         return {"notes": collect_docs()}
     if ns == "problems":
         return {"problems": collect_problems() + collect_cards()}
-    return {"notes": collect_docs(), "problems": collect_problems() + collect_cards()}
+    if ns == "papers":
+        return {"papers": collect_papers()}
+    return {
+        "notes": collect_docs(),
+        "problems": collect_problems() + collect_cards(),
+        "papers": collect_papers(),
+    }
 
 
 # ---------------------------------------------------------------- seekdb
@@ -342,6 +390,26 @@ def get_client():
     os.makedirs(DB_PATH, exist_ok=True)
     ensure_db()
     return pyseekdb.Client(path=DB_PATH, database=DB_NAME)
+
+
+# serve 模式下必须缓存：每次新建 Client 都会重新加载原生引擎（约 6 秒），
+# 缓存之后热查询只要 0.4 秒。
+_CLIENT = None
+_COLLS = {}
+
+
+def get_client_cached():
+    global _CLIENT
+    if _CLIENT is None:
+        _CLIENT = get_client()
+    return _CLIENT
+
+
+def get_collection_cached(ns="notes"):
+    c = get_client_cached()
+    if ns not in _COLLS:
+        _COLLS[ns] = get_collection(c, ns=ns, create=False)
+    return _COLLS[ns]
 
 
 def get_collection(client, ns="notes", create=False, recreate=False):
@@ -403,7 +471,7 @@ def cmd_probe(_args):
 
 def cmd_init(args):
     c = get_client()
-    ns_list = ["notes", "problems"] if args.ns == "all" else [args.ns]
+    ns_list = ["notes", "problems", "papers"] if args.ns == "all" else [args.ns]
     out = []
     for ns in ns_list:
         col = get_collection(c, ns=ns, create=True, recreate=True)
@@ -463,9 +531,38 @@ def _match(meta, args):
     return True
 
 
+def _brute_search(col, qv, want):
+    """兜底检索：取出全量向量在本地算余弦。
+    为什么需要：pyseekdb 的 query 在索引里有未建索引的行时，会返回 distance=None，
+    然后它自己 float(None) 抛 TypeError（只在返回第 2 条起出现）。本地余弦不受影响。
+    规模：5000 行 × 384 维 ≈ 0.4 秒，完全够用。"""
+    import numpy as np
+    g = col.get(limit=200000, include=["embeddings", "documents", "metadatas"])
+    ids = g.get("ids") or []
+    emb = g.get("embeddings") or []
+    docs = g.get("documents") or []
+    metas = g.get("metadatas") or []
+    if not ids or not emb:
+        return []
+    M = np.asarray(emb, dtype="float32")
+    q = np.asarray(qv, dtype="float32")
+    sims = M @ q
+    order = np.argsort(-sims)
+    out = []
+    for i in order:
+        out.append({
+            "id": ids[i],
+            "text": docs[i] if i < len(docs) else "",
+            "meta": metas[i] if i < len(metas) else {},
+            "distance": float(1.0 - float(sims[i])),
+        })
+        if len(out) >= max(want * 6, 40):
+            break
+    return out
+
+
 def cmd_search(args):
-    c = get_client()
-    col = get_collection(c, ns=args.ns, create=False)
+    col = get_collection_cached(args.ns)
     q = args.q.strip()
     if not q:
         print(json.dumps({"ok": False, "error": "空查询"}, ensure_ascii=False))
@@ -475,28 +572,33 @@ def cmd_search(args):
     # 有过滤条件时多召回一些，过滤后再截断
     n = max(want * 4, 40) if has_filter else want
     qv = embed_texts([q])[0]
-    res = col.query(query_embeddings=[qv], n_results=n)
-    hits = []
+
+    raw = []
     try:
+        # 显式 include distances：不传时 pyseekdb 返回的 distance 可能是 None
+        res = col.query(query_embeddings=[qv], n_results=n, include=["documents", "metadatas", "distances"])
         ids = (res.get("ids") or [[]])[0]
         docs = (res.get("documents") or [[]])[0]
         metas = (res.get("metadatas") or [[]])[0]
         dists = (res.get("distances") or [[]])[0]
         for i, cid in enumerate(ids):
-            meta = metas[i] if i < len(metas) else {}
-            if has_filter and not _match(meta, args):
-                continue
-            hits.append({
+            raw.append({
                 "id": cid,
                 "text": docs[i] if i < len(docs) else "",
-                "meta": meta,
+                "meta": metas[i] if i < len(metas) else {},
                 "distance": dists[i] if i < len(dists) else None,
             })
-            if len(hits) >= want:
-                break
     except Exception as e:
-        print(json.dumps({"ok": False, "error": "解析检索结果失败: %s" % e}, ensure_ascii=False))
-        return 1
+        print("  (向量索引查询失败，改用本地余弦兜底：%s: %s)" % (type(e).__name__, e), file=sys.stderr)
+        raw = _brute_search(col, qv, n if has_filter else want)
+
+    hits = []
+    for h in raw:
+        if has_filter and not _match(h.get("meta"), args):
+            continue
+        hits.append(h)
+        if len(hits) >= want:
+            break
     print(json.dumps({"ok": True, "ns": args.ns, "q": q, "hits": hits}, ensure_ascii=False))
     return 0
 
@@ -504,12 +606,11 @@ def cmd_search(args):
 def cmd_stats(args):
     out = {"db_path": DB_PATH, "exists": os.path.isdir(DB_PATH)}
     try:
-        c = get_client()
-        ns_list = ["notes", "problems"] if args.ns == "all" else [args.ns]
+        ns_list = ["notes", "problems", "papers"] if args.ns == "all" else [args.ns]
         cols = {}
         for ns in ns_list:
             try:
-                col = get_collection(c, ns=ns, create=False)
+                col = get_collection_cached(ns)
                 n = None
                 fn = getattr(col, "count", None)
                 if callable(fn):
@@ -570,10 +671,66 @@ def cmd_taxonomy(_args):
     return 0
 
 
+def cmd_serve(_args):
+    """常驻模式：stdin 每行一个 JSON 请求，stdout 一行 JSON 响应。
+    目的：避免每次查询都重新加载 seekdb 引擎（冷启动 5–6 秒 → 热查询 0.4 秒）。"""
+    import io
+    import types as _types
+    defaults = dict(q="", k=8, ns="notes", year=0, code="", level="", method="", contest="", reset=False, json=True)
+    fns = {
+        "init": cmd_init,
+        "ingest": cmd_ingest,
+        "search": cmd_search,
+        "stats": cmd_stats,
+        "taxonomy": cmd_taxonomy,
+        "probe": cmd_probe,
+    }
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+        cmd = str(req.get("cmd") or "search")
+        fn = fns.get(cmd)
+        if not fn:
+            print(json.dumps({"ok": False, "error": "unknown cmd: %s" % cmd}, ensure_ascii=False), flush=True)
+            continue
+        kw = dict(defaults)
+        for key, val in req.items():
+            if key in defaults:
+                kw[key] = val
+        ns = _types.SimpleNamespace(cmd=cmd, **kw)
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            fn(ns)
+            out = buf.getvalue()
+            payload = None
+            for l in reversed(out.splitlines()):
+                l = l.strip()
+                if l.startswith("{"):
+                    payload = l
+                    break
+            if payload is None:
+                payload = json.dumps({"ok": True}, ensure_ascii=False)
+        except Exception as e:
+            if os.environ.get("KB_DEBUG"):
+                import traceback
+                traceback.print_exc()
+            payload = json.dumps({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False)
+        finally:
+            sys.stdout = old
+        print(payload, flush=True)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="CourseNoteStudio knowledge base")
-    ap.add_argument("cmd", choices=["probe", "init", "ingest", "search", "stats", "taxonomy"])
-    ap.add_argument("--ns", default="notes", choices=["notes", "problems", "all"])
+    ap.add_argument("cmd", choices=["probe", "init", "ingest", "search", "stats", "taxonomy", "serve"])
+    ap.add_argument("--ns", default="notes", choices=["notes", "problems", "papers", "all"])
     ap.add_argument("--q", default="")
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--reset", action="store_true")
@@ -591,10 +748,14 @@ def main():
         "search": cmd_search,
         "stats": cmd_stats,
         "taxonomy": cmd_taxonomy,
+        "serve": cmd_serve,
     }[args.cmd]
     try:
         return fn(args)
     except Exception as e:
+        if os.environ.get("KB_DEBUG"):
+            import traceback
+            traceback.print_exc()
         print(json.dumps({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False))
         return 1
 

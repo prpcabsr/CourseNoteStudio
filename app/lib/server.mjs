@@ -504,7 +504,8 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
         const pick = (key) => (req.method === 'GET' ? url.searchParams.get(key) : bodyIn[key]);
         const q = pick('q') || '';
         const k = Number(pick('k') || 8) || 8;
-        const ns = pick('ns') === 'problems' ? 'problems' : 'notes';
+        const nsRaw = pick('ns');
+        const ns = ['notes', 'problems', 'papers'].includes(nsRaw) ? nsRaw : 'notes';
         const opts = { ns };
         const year = Number(pick('year') || 0) || 0;
         if (year) opts.year = year;

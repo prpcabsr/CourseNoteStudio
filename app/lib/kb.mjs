@@ -77,24 +77,120 @@ function runKb(args, { timeoutMs = 120000 } = {}) {
   });
 }
 
-/**
- * 语义检索。
+// ── 常驻 worker：一次加载 seekdb 引擎，之后每次查询只花 0.4 秒左右 ──
+// 冷启动一次要 5–6 秒（原生引擎 + 设备探测），每次查询都重启进程体验太差。
+let worker = null;
+let workerBuf = '';
+let inflight = null; // { resolve, timer }
+let chain = Promise.resolve();
+
+function killWorker() {
+  if (worker) {
+    try {
+      worker.kill();
+    } catch {}
+    worker = null;
+  }
+  workerBuf = '';
+  if (inflight) {
+    clearTimeout(inflight.timer);
+    inflight.resolve({ ok: false, error: '知识库进程重启' });
+    inflight = null;
+  }
+}
+
+function ensureWorker() {
+  if (worker && !worker.killed) return worker;
+  const child = spawn(VENV_PY, [SCRIPT, 'serve'], {
+    cwd: ROOT,
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+  });
+  child.stdout.on('data', (d) => {
+    workerBuf += d.toString('utf8');
+    let nl;
+    while ((nl = workerBuf.indexOf('\n')) >= 0) {
+      const line = workerBuf.slice(0, nl).trim();
+      workerBuf = workerBuf.slice(nl + 1);
+      if (!line.startsWith('{')) continue;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(line);
+      } catch {}
+      if (parsed && inflight) {
+        clearTimeout(inflight.timer);
+        const { resolve } = inflight;
+        inflight = null;
+        resolve(parsed);
+      }
+    }
+  });
+  child.stderr.on('data', () => {});
+  child.on('close', () => {
+    if (worker === child) worker = null;
+    killWorker();
+  });
+  child.on('error', () => {
+    killWorker();
+  });
+  worker = child;
+  return child;
+}
+
+/** 向常驻进程发一条请求（串行，避免响应错位）；失败自动回退到一次性调用。 */
+function workerCall(payload, timeoutMs) {
+  const st = kbStatus();
+  if (!st.available) return Promise.resolve({ ok: false, error: st.hint || '知识库不可用' });
+  const p = new Promise((resolve) => {
+    try {
+      const child = ensureWorker();
+      const timer = setTimeout(() => {
+        killWorker();
+        resolve({ ok: false, error: '知识库响应超时' });
+      }, timeoutMs);
+      inflight = { resolve, timer };
+      child.stdin.write(JSON.stringify(payload) + '\n');
+    } catch {
+      resolve({ ok: false, error: '无法启动知识库进程' });
+    }
+  });
+  return p;
+}
+
+/** 串行排队，保证请求与响应一一对应。 */
+function queued(payload, timeoutMs) {
+  const run = chain.then(() => workerCall(payload, timeoutMs));
+  chain = run.catch(() => {});
+  return run;
+}
+
+/** 语义检索。
  * @param {string} query
  * @param {number} k
- * @param {{ns?:'notes'|'problems', year?:number, code?:string, level?:string, method?:string}} opts
+ * @param {{ns?:'notes'|'problems'|'papers', year?:number, contest?:string, code?:string, level?:string, method?:string}} opts
  */
 export async function kbSearch(query, k = 8, opts = {}) {
-  const args = ['search', '--q', String(query || ''), '--k', String(k), '--ns', opts.ns || 'notes'];
-  if (opts.year) args.push('--year', String(opts.year));
-  if (opts.contest) args.push('--contest', String(opts.contest));
-  if (opts.code) args.push('--code', String(opts.code));
-  if (opts.level) args.push('--level', String(opts.level));
-  if (opts.method) args.push('--method', String(opts.method));
-  const r = await runKb(args, { timeoutMs: 60000 });
+  const payload = {
+    cmd: 'search',
+    q: String(query || ''),
+    k: Math.max(1, Math.min(30, Number(k) || 8)),
+    ns: opts.ns || 'notes',
+  };
+  if (opts.year) payload.year = opts.year;
+  if (opts.contest) payload.contest = opts.contest;
+  if (opts.code) payload.code = opts.code;
+  if (opts.level) payload.level = opts.level;
+  if (opts.method) payload.method = opts.method;
+  let r = await queued(payload, 30000);
+  if (!r || r.ok === undefined) r = { ok: false, error: '知识库无响应' };
+  if (!r.ok && /重启|超时|无响应|启动/.test(String(r.error || ''))) {
+    r = await runKb(['search', '--q', payload.q, '--k', String(payload.k), '--ns', payload.ns], { timeoutMs: 60000 });
+  }
   if (!r.ok) return { ok: false, error: r.error, hits: [] };
   return {
     ok: true,
-    ns: r.ns || opts.ns || 'notes',
+    ns: r.ns || payload.ns,
     q: r.q,
     hits: (r.hits || []).map((h) => ({
       id: String(h.id || ''),
@@ -105,6 +201,7 @@ export async function kbSearch(query, k = 8, opts = {}) {
       year: h.meta?.year == null ? null : Number(h.meta.year),
       code: h.meta?.code == null ? '' : String(h.meta.code),
       title: String(h.meta?.title || ''),
+      award: String(h.meta?.award || ''),
       methods: String(h.meta?.methods || ''),
       level: String(h.meta?.level || ''),
       distance: typeof h.distance === 'number' ? h.distance : null,
@@ -112,18 +209,24 @@ export async function kbSearch(query, k = 8, opts = {}) {
   };
 }
 
-export async function kbStats(ns = 'notes') {
+export async function kbStats(ns = 'all') {
   const st = kbStatus();
   if (!st.available) return { ok: false, available: false, error: st.hint };
-  const r = await runKb(['stats', '--ns', ns], { timeoutMs: 60000 });
+  let r = await queued({ cmd: 'stats', ns }, 30000);
+  if (!r || r.ok === undefined) r = await runKb(['stats', '--ns', ns], { timeoutMs: 60000 });
   return { available: true, ...r };
 }
 
 export async function kbIngest({ reset = false, ns = 'all' } = {}) {
-  return runKb(['ingest', '--ns', ns, ...(reset ? ['--reset'] : [])], { timeoutMs: 15 * 60 * 1000 });
+  return runKb(['ingest', '--ns', ns, ...(reset ? ['--reset'] : [])], { timeoutMs: 30 * 60 * 1000 });
 }
 
 /** 题库按方法族 / 年份的分布（直接读 problems/*.md，不连数据库）。 */
 export async function kbTaxonomy() {
   return runKb(['taxonomy', '--json'], { timeoutMs: 60000 });
+}
+
+/** 关掉常驻进程（进程退出前调用，避免留一个 python 在后台）。 */
+export function kbShutdown() {
+  killWorker();
 }

@@ -28,6 +28,9 @@ desktop.ini
 # 知识库的 Python 环境（pyseekdb 自带原生运行时，几百 MB，由 npm run kb:setup 生成）
 .kb-venv/
 
+# 获奖论文抽出的纯文本与清单（私人学习用，绝不进仓库）
+papers/
+
 # Python 字节码
 __pycache__/
 *.py[cod]

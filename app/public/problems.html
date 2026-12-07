@@ -89,6 +89,7 @@
   .badge.mcm{background:#eef2ff; color:#3730a3}
   .badge.icm{background:#f5ecfe; color:#6b21a8}
   .badge.card{background:#fff5e6; color:var(--amber)}
+  .badge.paper{background:#ecfdf5; color:#047857}
   .item .no{font-size:12px; color:var(--gray); font-weight:700}
   .item h4{margin:0 0 6px; font-size:14.5px; font-weight:700; line-height:1.45}
   .tags{display:flex; gap:5px; flex-wrap:wrap}
@@ -161,6 +162,7 @@
         <button data-v="problem">只看真题</button>
         <button data-v="style">写作方法论</button>
         <button data-v="code">代码模板</button>
+        <button data-v="paper">获奖论文（国赛）</button>
       </div>
     </div>
   </aside>
@@ -203,15 +205,22 @@ function contestBadge(contest) {
 
 function itemCard(x, distance) {
   const isCard = x.kind === 'style' || x.kind === 'code';
-  const no = isCard ? (x.kind === 'code' ? '代码模板' : '写作方法论') : `${x.year} ${x.code} 题`;
+  const isPaper = x.kind === 'paper';
+  const no = isPaper
+    ? `${x.year} ${x.code || '?'} 题${x.award ? ' · ' + x.award : ''}`
+    : isCard
+      ? (x.kind === 'code' ? '代码模板' : '写作方法论')
+      : `${x.year} ${x.code} 题`;
   const tags = (x.methods || []).map((m) => `<span class="tag">${esc(m)}</span>`).join('');
-  const stateBadge = isCard
-    ? ''
-    : x.status === 'text-ready'
-      ? '<span class="state ok">题面已补</span>'
-      : '<span class="state todo">待补题面</span>';
+  const stateBadge = isPaper
+    ? (x.scan ? '<span class="state todo">扫描件·无文本</span>' : `<span class="state ok">${x.pages || '?'} 页 · ${Math.round((x.chars || 0) / 1000)}k 字</span>`)
+    : isCard
+      ? ''
+      : x.status === 'text-ready'
+        ? '<span class="state ok">题面已补</span>'
+        : '<span class="state todo">待补题面</span>';
   return `<article class="item" data-id="${esc(x.id)}">
-    <div class="row1">${contestBadge(x.contest)}<span class="no">${esc(no)}</span>${stateBadge}
+    <div class="row1">${isPaper ? '<span class="badge paper">获奖论文</span>' : contestBadge(x.contest)}<span class="no">${esc(no)}</span>${stateBadge}
       ${distance != null ? `<span class="dist">距离 ${Number(distance).toFixed(3)}</span>` : ''}</div>
     <h4>${esc(x.title)}</h4>
     <div class="tags">${tags}</div>
@@ -224,6 +233,7 @@ function renderChips(st) {
     `国赛 <b>${st.byContest.CUMCM || 0}</b>`,
     `美赛 <b>${(st.byContest.MCM || 0) + (st.byContest.ICM || 0)}</b>`,
     `方法卡片 <b>${st.cards}</b>`,
+    `获奖论文 <b>${st.papers || 0}</b> 本`,
     `已补题面 <b>${st.textReady}</b>`,
   ].map((t) => `<span class="chip">${t}</span>`).join('');
 }
@@ -257,7 +267,8 @@ async function loadBrowse() {
 async function doSearch() {
   const q = $('#q').value.trim();
   if (!q) return loadBrowse();
-  const p = new URLSearchParams({ q, ns: 'problems', k: 12 });
+  const ns = state.kind === 'paper' ? 'papers' : 'problems';
+  const p = new URLSearchParams({ q, ns, k: 12 });
   if (state.contest) p.set('contest', state.contest);
   if (state.method) p.set('method', state.method);
   if (state.year) p.set('year', state.year);
@@ -268,10 +279,28 @@ async function doSearch() {
   }
   const hits = r.hits || [];
   $('#hint').textContent = hits.length
-    ? `语义检索「${q}」命中 ${hits.length} 条（按相关度排序，距离越小越像）`
+    ? `语义检索「${q}」在${ns === 'papers' ? '获奖论文' : '真题与方法卡片'}里命中 ${hits.length} 条（距离越小越像）`
     : '没有命中，换个说法试试';
   $('#list').innerHTML = hits.length
-    ? hits.map((h) => itemCard({ id: h.id.split(':')[0], kind: h.kind === 'meta' ? 'problem' : h.kind, year: h.year, code: h.code, title: h.title || h.section, contest: h.year ? '' : 'both', methods: (h.methods || '').split('，').filter(Boolean), status: 'text-ready' }, h.distance)).join('')
+    ? hits
+        .map((h) => {
+          const baseId = String(h.id || '').split(':')[0];
+          const kind = ns === 'papers' ? 'paper' : h.kind === 'meta' ? 'problem' : h.kind;
+          return itemCard(
+            {
+              id: baseId,
+              kind,
+              year: h.year,
+              code: h.code,
+              title: h.title || h.section,
+              contest: h.year ? '' : 'both',
+              methods: (h.methods || '').split('，').filter(Boolean),
+              status: 'text-ready',
+            },
+            h.distance,
+          );
+        })
+        .join('')
     : '<div class="empty">没有命中</div>';
 }
 
@@ -279,13 +308,18 @@ async function openDetail(id) {
   const r = await fetch('/api/problems/item?id=' + encodeURIComponent(id)).then((x) => x.json());
   if (!r.ok) return;
   const isCard = r.kind === 'style' || r.kind === 'code';
-  const no = isCard ? '' : `${r.year} ${r.code} 题 · ${r.contest}`;
+  const isPaper = r.kind === 'paper';
+  const no = isPaper
+    ? `${r.year} 年 ${r.code || '?'} 题${r.award ? ' · ' + r.award : ''}${r.pages ? ' · ' + r.pages + ' 页' : ''}`
+    : isCard ? '' : `${r.year} ${r.code} 题 · ${r.contest}`;
   const bodyText = String(r.body || '').replace(/<!--[\s\S]*?-->/g, '').trim();
-  const needText = !isCard && r.status !== 'text-ready';
+  const needText = !isCard && !isPaper && r.status !== 'text-ready';
   $('#detail').innerHTML = `
-    <div class="meta">${contestBadge(r.contest)}<span>${esc(no)}</span><span>${esc(r.file)}</span></div>
+    <div class="meta">${isPaper ? '<span class="badge paper">获奖论文</span>' : contestBadge(r.contest)}<span>${esc(no)}</span><span>${esc(r.file)}</span></div>
     <h2>${esc(r.title)}</h2>
     <div class="meta">${(r.methods || []).map((m) => `<span class="tag">${esc(m)}</span>`).join('')}</div>
+    ${isPaper && r.scan ? `<div class="notice">这本是<b>扫描件</b>（没有文字层），抽不出文本。想让它可检索，只能用 OCR：
+      可以把这几页截图丢给本程序的视觉模型，或自己跑一个 OCR 后把文字写进 <code>papers/</code> 再入库。</div>` : ''}
     ${needText ? `<div class="notice">这道题只有元数据（<b>status: meta-only</b>）。把官网 PDF 的题面粘进 <code>${esc(r.file)}</code> 的「题目原文」，
       并把 status 改成 <b>text-ready</b>，再跑 <code>npm run kb:ingest:problems</code>，才能按题目里的具体条件检索。</div>` : ''}
     ${r.source ? `<div class="meta">来源：<a href="${esc(r.source)}" target="_blank" rel="noreferrer">${esc(r.source)}</a></div>` : ''}

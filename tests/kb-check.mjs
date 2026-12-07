@@ -31,7 +31,7 @@ say(/不要照抄长段/.test(ask), '提示词要求引用但不照抄长段');
 // 4) Python 侧：切片 / 向量化 / 子命令齐全
 const py = fs.readFileSync('app/lib/kb/kb.py', 'utf8');
 say(/def _chunks\(/.test(py) && /def embed_texts\(/.test(py), '有切片与向量化实现');
-say(/choices=\["probe", "init", "ingest", "search", "stats", "taxonomy"\]/.test(py), '子命令齐全（probe/init/ingest/search/stats/taxonomy）');
+say(/choices=\["probe", "init", "ingest", "search", "stats", "taxonomy", "serve"\]/.test(py), '子命令齐全（含 serve 常驻模式）');
 say(/DIM = 384/.test(py) && /pyseekdb/.test(py), '使用 384 维本地向量（与 seekdb 默认 schema 一致）+ pyseekdb');
 
 // 5) 界面：设置面板里有知识库区块，问 AI 回答会显示引用数
@@ -66,7 +66,7 @@ const one = fs.existsSync('problems/cumcm-2023-C.md') ? fs.readFileSync('problem
 for (const key of ['year:', 'code:', 'title:', 'methods:', 'status:', 'traps:']) {
   say(one.includes(key), `题目 frontmatter 含 ${key}`);
 }
-say(/COLLECTIONS = \{"notes": "cns_notes", "problems": "cns_problems"\}/.test(py), '两个集合：笔记库 + 题库');
+say(/COLLECTIONS = \{"notes": "cns_notes", "problems": "cns_problems", "papers": "cns_papers"\}/.test(py), '三个集合：笔记 / 题库 / 论文');
 say(/def collect_problems\(/.test(py) && /def _parse_frontmatter\(/.test(py), '有题库收集与 frontmatter 解析');
 say(/def collect_cards\(/.test(py), '有方法卡片收集（写作/代码）');
 say(/sync_mode="immediate"/.test(py), '向量索引用同步模式（入库后立刻可查，否则要等一两分钟）');
@@ -85,6 +85,25 @@ say(/String\(x\.contest\)\.toUpperCase\(\) === up/.test(pb), '赛事过滤用全
 say(server.includes("'/api/problems/list'") && server.includes("'/api/problems/item'"), '服务端有题库浏览与详情接口');
 const htmlIdx = fs.readFileSync('app/public/index.html', 'utf8');
 say(htmlIdx.includes('/problems.html'), '侧栏有题库入口');
+
+// 10) 获奖论文（私人数据：papers/ 已 gitignore，没有就跳过）
+say(fs.existsSync('app/pdf2text.mjs'), '有 PDF→文本 提取脚本（app/pdf2text.mjs）');
+say(/def collect_papers\(/.test(py), '有论文集合收集（第三个集合）');
+say(/PAPERS_DIR/.test(py) && /"papers": "cns_papers"/.test(py), '论文集合注册为 cns_papers');
+say(/def get_client_cached\(/.test(py), '有客户端缓存（否则每次查询重新加载引擎要 6 秒）');
+say(/_brute_search/.test(py), '有本地余弦兜底（pyseekdb 的 distance 可能为 None）');
+say(/def cmd_serve\(/.test(py) && page.includes('获奖论文'), '有常驻 worker 模式 + 页面支持论文类目');
+say(/includes\('papers'\)/.test(server) || server.includes("'papers'"), '服务端 ns 支持 papers');
+const gi2 = fs.readFileSync('.gitignore', 'utf8');
+say(/^papers\/$/m.test(gi2), 'papers/ 已 gitignore（私人数据不进仓库）');
+const manifest = 'papers/manifest.json';
+if (fs.existsSync(manifest)) {
+  const mf = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const txt = mf.filter((m) => !m.scan).length;
+  say(mf.length > 50, `已抽出 ${mf.length} 本论文（可检索 ${txt} 本）`);
+} else {
+  console.log('· 还没有 papers/manifest.json（跑 node app/pdf2text.mjs 生成），跳过论文数量检查');
+}
 
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 知识库接线检查通过');
 process.exit(bad ? 1 : 0);
