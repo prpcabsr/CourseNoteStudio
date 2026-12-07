@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数模题库 · 课记 CourseNote Studio</title>
+<style>
+  :root{
+    --navy:#0b1f3a; --ink:#1b2a41; --gray:#5b6b82; --line:#dbe3ee;
+    --bg:#f5f8fc; --panel:#fff; --cyan:#0e9fb5; --cyan-soft:#e6f6f9;
+    --amber:#b45309; --amber-soft:#fdf6e3; --green:#047857; --green-soft:#e7f6ef;
+    --shadow:0 1px 2px rgba(16,32,56,.06),0 8px 24px rgba(16,32,56,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ── 顶栏 ── */
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    background:linear-gradient(180deg,#0b1f3a,#122c4e);
+    color:#fff; padding:14px 22px;
+    display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+    box-shadow:0 2px 12px rgba(11,31,58,.25);
+  }
+  .topbar h1{font-size:17px; margin:0; font-weight:700; letter-spacing:.3px}
+  .topbar h1 span{color:#67e8f9}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin-left:auto}
+  .chip{
+    background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.16);
+    color:#cfe3f5; font-size:12px; padding:4px 10px; border-radius:999px;
+  }
+  .chip b{color:#67e8f9; font-weight:700}
+  .back{
+    background:#67e8f9; color:#06283a; border:none; cursor:pointer;
+    font-size:12.5px; font-weight:700; padding:7px 14px; border-radius:8px;
+  }
+  .back:hover{filter:brightness(1.08)}
+  /* ── 布局 ── */
+  .wrap{display:grid; grid-template-columns:236px 1fr; gap:20px; padding:20px 22px 60px; max-width:1400px; margin:0 auto}
+  @media (max-width:860px){ .wrap{grid-template-columns:1fr} }
+  .side{position:sticky; top:76px; align-self:start; display:flex; flex-direction:column; gap:14px}
+  @media (max-width:860px){ .side{position:static} }
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow)}
+  .side .card{padding:12px 13px}
+  .side h3{margin:0 0 8px; font-size:12px; color:var(--gray); font-weight:700; letter-spacing:.5px}
+  .seg{display:flex; flex-direction:column; gap:4px}
+  .seg button{
+    text-align:left; background:none; border:1px solid transparent; border-radius:7px;
+    padding:6px 9px; font-size:13px; color:var(--ink); cursor:pointer; font-family:inherit;
+  }
+  .seg button:hover{background:var(--bg)}
+  .seg button.on{background:var(--cyan-soft); border-color:#bfe7ef; color:#075e6c; font-weight:700}
+  .codes{display:flex; gap:5px; flex-wrap:wrap}
+  .codes button{
+    flex:1 1 auto; min-width:34px; padding:5px 0; font-size:12.5px; cursor:pointer;
+    background:#fff; border:1px solid var(--line); border-radius:7px; color:var(--ink); font-family:inherit;
+  }
+  .codes button.on{background:var(--navy); border-color:var(--navy); color:#fff; font-weight:700}
+  select{width:100%; padding:6px 8px; font-size:13px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); font-family:inherit}
+  /* ── 搜索 ── */
+  .searchbar{display:flex; gap:10px; margin-bottom:16px}
+  .searchbar input{
+    flex:1; padding:12px 14px; font-size:14px; border:1px solid var(--line); border-radius:10px;
+    background:#fff; color:var(--ink); font-family:inherit; box-shadow:var(--shadow);
+  }
+  .searchbar input:focus{outline:none; border-color:#8fd8e6; box-shadow:0 0 0 3px rgba(14,159,181,.12)}
+  .searchbar button{
+    padding:12px 18px; font-size:13.5px; font-weight:700; border:none; border-radius:10px;
+    background:var(--cyan); color:#fff; cursor:pointer; font-family:inherit;
+  }
+  .searchbar button.ghost{background:#fff; color:var(--gray); border:1px solid var(--line)}
+  .hint{font-size:12px; color:var(--gray); margin:-6px 0 14px}
+  /* ── 列表 ── */
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px}
+  .item{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:13px 15px;
+    cursor:pointer; box-shadow:var(--shadow); transition:transform .08s,border-color .12s;
+  }
+  .item:hover{transform:translateY(-1px); border-color:#b9d6e6}
+  .item .row1{display:flex; align-items:center; gap:8px; margin-bottom:5px}
+  .badge{
+    font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:5px; letter-spacing:.3px;
+    background:var(--cyan-soft); color:#075e6c;
+  }
+  .badge.mcm{background:#eef2ff; color:#3730a3}
+  .badge.icm{background:#f5ecfe; color:#6b21a8}
+  .badge.card{background:#fff5e6; color:var(--amber)}
+  .item .no{font-size:12px; color:var(--gray); font-weight:700}
+  .item h4{margin:0 0 6px; font-size:14.5px; font-weight:700; line-height:1.45}
+  .tags{display:flex; gap:5px; flex-wrap:wrap}
+  .tag{font-size:11px; color:var(--gray); background:var(--bg); border:1px solid var(--line); padding:1px 7px; border-radius:999px}
+  .state{font-size:11px; margin-left:auto; padding:1px 7px; border-radius:999px}
+  .state.ok{background:var(--green-soft); color:var(--green)}
+  .state.todo{background:var(--amber-soft); color:var(--amber)}
+  .empty{padding:40px 10px; text-align:center; color:var(--gray); font-size:13.5px}
+  /* ── 详情 ── */
+  .mask{position:fixed; inset:0; background:rgba(11,31,58,.42); display:none; z-index:50; padding:30px 16px; overflow:auto}
+  .mask.show{display:block}
+  .sheet{
+    max-width:880px; margin:0 auto; background:#fff; border-radius:14px; padding:22px 26px 26px;
+    box-shadow:0 20px 60px rgba(11,31,58,.3); position:relative;
+  }
+  .sheet .close{position:absolute; right:14px; top:12px; border:none; background:var(--bg); color:var(--gray);
+    width:30px; height:30px; border-radius:8px; cursor:pointer; font-size:16px}
+  .sheet h2{margin:6px 0 4px; font-size:19px}
+  .sheet .meta{font-size:12.5px; color:var(--gray); margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap}
+  .sheet pre{
+    white-space:pre-wrap; word-break:break-word; background:var(--bg); border:1px solid var(--line);
+    border-radius:9px; padding:14px; font-size:12.5px; line-height:1.7; max-height:52vh; overflow:auto;
+    font-family:"Cascadia Mono",Consolas,monospace;
+  }
+  .notice{background:var(--amber-soft); border:1px solid #f3dcb0; color:#7c4a03; padding:10px 12px;
+    border-radius:9px; font-size:12.5px; margin-bottom:12px}
+  .dist{font-size:11px; color:var(--cyan); font-weight:700; margin-left:auto}
+  .footer{text-align:center; color:var(--gray); font-size:11.5px; padding:26px 10px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>📚 数模题库 <span>· 课记</span></h1>
+  <div class="chips" id="chips"></div>
+  <button class="back" onclick="location.href='/'">← 回课程笔记</button>
+</div>
+
+<div class="wrap">
+  <aside class="side">
+    <div class="card">
+      <h3>赛事</h3>
+      <div class="seg" id="segContest">
+        <button data-v="" class="on">全部</button>
+        <button data-v="CUMCM">国赛（CUMCM）</button>
+        <button data-v="MCM">美赛（MCM）</button>
+        <button data-v="ICM">美赛（ICM）</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>年份</h3>
+      <select id="selYear"><option value="0">全部年份</option></select>
+    </div>
+    <div class="card">
+      <h3>题号</h3>
+      <div class="codes" id="codes">
+        <button data-v="" class="on">全部</button>
+        <button data-v="A">A</button><button data-v="B">B</button><button data-v="C">C</button>
+        <button data-v="D">D</button><button data-v="E">E</button><button data-v="F">F</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>方法族</h3>
+      <select id="selMethod"><option value="">全部方法</option></select>
+    </div>
+    <div class="card">
+      <h3>内容类型</h3>
+      <div class="seg" id="segKind">
+        <button data-v="" class="on">真题 + 方法卡片</button>
+        <button data-v="problem">只看真题</button>
+        <button data-v="style">写作方法论</button>
+        <button data-v="code">代码模板</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="searchbar">
+      <input id="q" placeholder="用一句话描述你的题：比如「要给一类商品定价并决定每次补多少货」">
+      <button id="btnSearch">语义检索</button>
+      <button id="btnClear" class="ghost">清空</button>
+    </div>
+    <p class="hint" id="hint">语义检索：不用关键词对上，描述意思就行 —— 它按"方法族 + 题意"召回最像的历史真题。</p>
+    <div id="list" class="grid"></div>
+  </main>
+</div>
+
+<div class="mask" id="mask">
+  <div class="sheet">
+    <button class="close" id="btnClose">✕</button>
+    <div id="detail"></div>
+  </div>
+</div>
+
+<div class="footer">数据来源：problems/ 与 cards/ 的 Markdown 源文件 · 题名以 COMAP / CUMCM 原题为准 · 仅用于个人备赛</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { contest: '', year: 0, code: '', method: '', kind: '', q: '' };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function contestBadge(contest) {
+  const c = String(contest || '').toUpperCase();
+  if (c === 'CUMCM') return '<span class="badge">国赛</span>';
+  if (c === 'MCM') return '<span class="badge mcm">美赛 MCM</span>';
+  if (c === 'ICM') return '<span class="badge icm">美赛 ICM</span>';
+  return '<span class="badge card">方法卡片</span>';
+}
+
+function itemCard(x, distance) {
+  const isCard = x.kind === 'style' || x.kind === 'code';
+  const no = isCard ? (x.kind === 'code' ? '代码模板' : '写作方法论') : `${x.year} ${x.code} 题`;
+  const tags = (x.methods || []).map((m) => `<span class="tag">${esc(m)}</span>`).join('');
+  const stateBadge = isCard
+    ? ''
+    : x.status === 'text-ready'
+      ? '<span class="state ok">题面已补</span>'
+      : '<span class="state todo">待补题面</span>';
+  return `<article class="item" data-id="${esc(x.id)}">
+    <div class="row1">${contestBadge(x.contest)}<span class="no">${esc(no)}</span>${stateBadge}
+      ${distance != null ? `<span class="dist">距离 ${Number(distance).toFixed(3)}</span>` : ''}</div>
+    <h4>${esc(x.title)}</h4>
+    <div class="tags">${tags}</div>
+  </article>`;
+}
+
+function renderChips(st) {
+  $('#chips').innerHTML = [
+    `真题 <b>${st.total}</b> 道`,
+    `国赛 <b>${st.byContest.CUMCM || 0}</b>`,
+    `美赛 <b>${(st.byContest.MCM || 0) + (st.byContest.ICM || 0)}</b>`,
+    `方法卡片 <b>${st.cards}</b>`,
+    `已补题面 <b>${st.textReady}</b>`,
+  ].map((t) => `<span class="chip">${t}</span>`).join('');
+}
+
+function fillSelects(st) {
+  const years = Object.keys(st.byYear).map(Number).sort((a, b) => b - a);
+  $('#selYear').innerHTML = '<option value="0">全部年份</option>' +
+    years.map((y) => `<option value="${y}">${y}（${st.byYear[y]} 道）</option>`).join('');
+  const methods = Object.keys(st.byMethod).sort((a, b) => st.byMethod[b] - st.byMethod[a] || a.localeCompare(b));
+  $('#selMethod').innerHTML = '<option value="">全部方法</option>' +
+    methods.map((m) => `<option value="${esc(m)}">${esc(m)}（${st.byMethod[m]}）</option>`).join('');
+}
+
+async function loadBrowse() {
+  const p = new URLSearchParams();
+  if (state.contest) p.set('contest', state.contest);
+  if (state.year) p.set('year', state.year);
+  if (state.code) p.set('code', state.code);
+  if (state.method) p.set('method', state.method);
+  if (state.kind) p.set('kind', state.kind);
+  const r = await fetch('/api/problems/list?' + p.toString()).then((x) => x.json());
+  renderChips(r.stats);
+  fillSelects(r.stats);
+  const items = r.items || [];
+  $('#hint').textContent = items.length
+    ? `共 ${items.length} 条（点开看详情；题面待补的题只有元数据，检索效果会差一些）`
+    : '这个筛选下没有条目';
+  $('#list').innerHTML = items.length ? items.map((x) => itemCard(x)).join('') : '<div class="empty">没有匹配的题目</div>';
+}
+
+async function doSearch() {
+  const q = $('#q').value.trim();
+  if (!q) return loadBrowse();
+  const p = new URLSearchParams({ q, ns: 'problems', k: 12 });
+  if (state.contest) p.set('contest', state.contest);
+  if (state.method) p.set('method', state.method);
+  if (state.year) p.set('year', state.year);
+  const r = await fetch('/api/kb/search?' + p.toString()).then((x) => x.json());
+  if (!r.ok) {
+    $('#list').innerHTML = `<div class="empty">检索失败：${esc(r.error || '')}<br>（先在程序里点「重建索引」把题库入库）</div>`;
+    return;
+  }
+  const hits = r.hits || [];
+  $('#hint').textContent = hits.length
+    ? `语义检索「${q}」命中 ${hits.length} 条（按相关度排序，距离越小越像）`
+    : '没有命中，换个说法试试';
+  $('#list').innerHTML = hits.length
+    ? hits.map((h) => itemCard({ id: h.id.split(':')[0], kind: h.kind === 'meta' ? 'problem' : h.kind, year: h.year, code: h.code, title: h.title || h.section, contest: h.year ? '' : 'both', methods: (h.methods || '').split('，').filter(Boolean), status: 'text-ready' }, h.distance)).join('')
+    : '<div class="empty">没有命中</div>';
+}
+
+async function openDetail(id) {
+  const r = await fetch('/api/problems/item?id=' + encodeURIComponent(id)).then((x) => x.json());
+  if (!r.ok) return;
+  const isCard = r.kind === 'style' || r.kind === 'code';
+  const no = isCard ? '' : `${r.year} ${r.code} 题 · ${r.contest}`;
+  const bodyText = String(r.body || '').replace(/<!--[\s\S]*?-->/g, '').trim();
+  const needText = !isCard && r.status !== 'text-ready';
+  $('#detail').innerHTML = `
+    <div class="meta">${contestBadge(r.contest)}<span>${esc(no)}</span><span>${esc(r.file)}</span></div>
+    <h2>${esc(r.title)}</h2>
+    <div class="meta">${(r.methods || []).map((m) => `<span class="tag">${esc(m)}</span>`).join('')}</div>
+    ${needText ? `<div class="notice">这道题只有元数据（<b>status: meta-only</b>）。把官网 PDF 的题面粘进 <code>${esc(r.file)}</code> 的「题目原文」，
+      并把 status 改成 <b>text-ready</b>，再跑 <code>npm run kb:ingest:problems</code>，才能按题目里的具体条件检索。</div>` : ''}
+    ${r.source ? `<div class="meta">来源：<a href="${esc(r.source)}" target="_blank" rel="noreferrer">${esc(r.source)}</a></div>` : ''}
+    <pre>${esc(bodyText || '（空）')}</pre>`;
+  $('#mask').classList.add('show');
+}
+
+document.addEventListener('click', (e) => {
+  const card = e.target.closest('.item');
+  if (card && card.dataset.id) openDetail(card.dataset.id);
+});
+$('#btnClose').onclick = () => $('#mask').classList.remove('show');
+$('#mask').onclick = (e) => { if (e.target.id === 'mask') $('#mask').classList.remove('show'); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#mask').classList.remove('show'); });
+
+function bindSeg(id, key) {
+  const box = $(id);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    [...box.children].forEach((x) => x.classList.toggle('on', x === b));
+    state[key] = b.dataset.v;
+    loadBrowse();
+  });
+}
+bindSeg('#segContest', 'contest');
+bindSeg('#codes', 'code');
+bindSeg('#segKind', 'kind');
+$('#selYear').onchange = (e) => { state.year = Number(e.target.value) || 0; loadBrowse(); };
+$('#selMethod').onchange = (e) => { state.method = e.target.value; loadBrowse(); };
+$('#btnSearch').onclick = doSearch;
+$('#btnClear').onclick = () => { $('#q').value = ''; doSearch(); };
+$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+
+loadBrowse();
+</script>
+</body>
+</html>

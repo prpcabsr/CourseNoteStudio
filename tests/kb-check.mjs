@@ -54,20 +54,37 @@ for (const k of ['kb:setup', 'kb:init', 'kb:ingest', 'kb:search', 'kb:stats', 'k
 
 // 8) 题库：文件、格式、双集合、同步索引
 const probDir = 'problems';
-const probFiles = fs.existsSync(probDir) ? fs.readdirSync(probDir).filter((f) => /^\d{4}-[ABC]\.md$/.test(f)) : [];
-say(probFiles.length === 30, `problems/ 有 30 道真题文件（实际 ${probFiles.length}）`);
+const probFiles = fs.existsSync(probDir) ? fs.readdirSync(probDir).filter((f) => /^(cumcm|mcm|icm)-\d{4}-[A-F]\.md$/.test(f)) : [];
+say(probFiles.length === 90, `problems/ 有 90 道真题文件（国赛30+美赛60，实际 ${probFiles.length}）`);
+say(probFiles.filter((f) => f.startsWith('cumcm-')).length === 30, '国赛 30 道');
+say(probFiles.filter((f) => f.startsWith('mcm-')).length === 30, '美赛 MCM 30 道');
+say(probFiles.filter((f) => f.startsWith('icm-')).length === 30, '美赛 ICM 30 道');
+const cardFiles = fs.existsSync('cards') ? fs.readdirSync('cards').filter((f) => f.endsWith('.md')) : [];
+say(cardFiles.length === 6, `cards/ 有 6 张方法卡片（实际 ${cardFiles.length}）`);
 say(fs.existsSync('problems/README.md'), 'problems/README.md 说明了格式约定');
-const one = fs.existsSync('problems/2023-C.md') ? fs.readFileSync('problems/2023-C.md', 'utf8') : '';
+const one = fs.existsSync('problems/cumcm-2023-C.md') ? fs.readFileSync('problems/cumcm-2023-C.md', 'utf8') : '';
 for (const key of ['year:', 'code:', 'title:', 'methods:', 'status:', 'traps:']) {
   say(one.includes(key), `题目 frontmatter 含 ${key}`);
 }
 say(/COLLECTIONS = \{"notes": "cns_notes", "problems": "cns_problems"\}/.test(py), '两个集合：笔记库 + 题库');
 say(/def collect_problems\(/.test(py) && /def _parse_frontmatter\(/.test(py), '有题库收集与 frontmatter 解析');
+say(/def collect_cards\(/.test(py), '有方法卡片收集（写作/代码）');
 say(/sync_mode="immediate"/.test(py), '向量索引用同步模式（入库后立刻可查，否则要等一两分钟）');
 say(/DIM = 384/.test(py), '维度 384 与 seekdb 默认 schema 一致');
 say(server.includes("'/api/kb/taxonomy'"), '有 GET /api/kb/taxonomy');
 say(/opts\.ns/.test(fs.readFileSync('app/lib/kb.mjs', 'utf8')), 'kb.mjs 检索支持指定集合');
 say(fs.existsSync('比赛材料/04-数模题库-使用说明.md'), '有题库使用说明文档');
+
+// 9) HTML 题库页 + 浏览接口
+const page = fs.existsSync('app/public/problems.html') ? fs.readFileSync('app/public/problems.html', 'utf8') : '';
+say(page.length > 5000 && page.includes('/api/problems/list'), 'problems.html 页面存在且调用浏览接口');
+say(page.includes('语义检索') && page.includes('/api/kb/search'), '页面里有语义检索入口');
+const pb = fs.readFileSync('app/lib/problembank.mjs', 'utf8');
+say(/export function listProblems/.test(pb) && /export function problemStats/.test(pb), 'problembank 模块导出浏览与统计');
+say(/String\(x\.contest\)\.toUpperCase\(\) === up/.test(pb), '赛事过滤用全等（CUMCM 含 MCM 子串，用 includes 会串赛事）');
+say(server.includes("'/api/problems/list'") && server.includes("'/api/problems/item'"), '服务端有题库浏览与详情接口');
+const htmlIdx = fs.readFileSync('app/public/index.html', 'utf8');
+say(htmlIdx.includes('/problems.html'), '侧栏有题库入口');
 
 console.log(bad ? `\n✗ ${bad} 项失败` : '\n✓ 知识库接线检查通过');
 process.exit(bad ? 1 : 0);

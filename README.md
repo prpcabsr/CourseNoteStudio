@@ -429,14 +429,20 @@ npm run kb:search -- "留数定理 无穷远点的留数"
 
 ### 题库（第二个集合，同一套检索层）
 
-`problems/` 里放国赛真题（2016–2025 每年 A/B/C，共 30 道元数据），入库到 **`cns_problems`**，
-用来做「读题 → 候选方法族」。数据格式见 `problems/README.md`。
+`problems/` 里放真题、`cards/` 里放方法论卡片，都入库到 **`cns_problems`**：
+
+- **90 道真题**：国赛 CUMCM 2016–2025（A/B/C）30 道 + 美赛 MCM 30 道 + ICM 30 道
+- **6 张方法卡片**：写作 4 张（摘要/假设/灵敏度/图表）+ 代码 2 张（优化预测/评价图论）
 
 ```bash
 npm run kb:ingest            # 笔记 + 题库一起入库
-npm run kb:problems -- "我要给商品定价并决定补货量" -- --year 2023 --method 优化
-npm run kb:taxonomy          # 按方法族 / 年份统计题库
+npm run kb:problems -- "给商品定价并决定补货量" -- --year 2023 --method 优化
+npm run kb:problems -- "预测未来趋势" -- --contest MCM
+npm run kb:taxonomy          # 按赛事 / 方法族 / 年份统计
 ```
+
+**网页题库**：启动后侧栏「🗂 数模题库」或直接开 `/problems.html` —— 赛事/年份/题号/方法族筛选 +
+一句话语义检索 + 点开看题面。纯静态页，浏览不依赖向量库。
 
 ```
 [0.770] 2023 C题 蔬菜类商品的自动定价与补货决策   ← 需求预测，定价优化，规划

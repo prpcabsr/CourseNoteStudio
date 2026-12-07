@@ -16,6 +16,7 @@ import { auditNotes, loadAudit } from './audit.mjs';
 import { generateSummary, listSummaries, loadSummary, listPickable, generatePractice, deleteSummary } from './summary.mjs';
 import { askAbout } from './ask.mjs';
 import { kbStatus, kbSearch, kbStats, kbIngest, kbTaxonomy } from './kb.mjs';
+import { listProblems, getItem, problemStats } from './problembank.mjs';
 import { asrAssets } from './asr.mjs';
 import { isUrl, normalizeVideoInput, listParts } from './ingest.mjs';
 import { mdToHtml, lookCss, textToHtml, titleMath } from './render.mjs';
@@ -470,6 +471,25 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
           return send(res, 500, { error: e.message });
         }
       }
+      // ---- 题库浏览（直接读 problems/ 与 cards/ 的 Markdown，不依赖向量库）
+      if (p === '/api/problems/list' && req.method === 'GET') {
+        return send(res, 200, {
+          ok: true,
+          stats: problemStats(),
+          items: listProblems({
+            contest: url.searchParams.get('contest') || '',
+            year: Number(url.searchParams.get('year') || 0) || 0,
+            code: url.searchParams.get('code') || '',
+            method: url.searchParams.get('method') || '',
+            kind: url.searchParams.get('kind') || '',
+          }),
+        });
+      }
+      if (p === '/api/problems/item' && req.method === 'GET') {
+        const it = getItem(url.searchParams.get('id') || '');
+        if (!it) return send(res, 404, { ok: false, error: '没有这道题' });
+        return send(res, 200, { ok: true, ...it });
+      }
       // ---- 知识库（seekdb / OceanBase 系向量库）
       if (p === '/api/kb/stats' && req.method === 'GET') {
         try {
@@ -488,7 +508,7 @@ export function startServer({ port = 7788, host = '127.0.0.1', open = true, auto
         const opts = { ns };
         const year = Number(pick('year') || 0) || 0;
         if (year) opts.year = year;
-        for (const key of ['code', 'level', 'method']) {
+        for (const key of ['code', 'level', 'method', 'contest']) {
           const v = pick(key);
           if (v) opts[key] = String(v);
         }

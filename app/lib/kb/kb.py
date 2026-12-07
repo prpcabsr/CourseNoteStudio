@@ -42,6 +42,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))  # CourseNoteStudio
 DATA = os.path.join(ROOT, "data")
 DB_PATH = os.path.join(DATA, "kb", "seekdb")
 PROBLEMS_DIR = os.path.join(ROOT, "problems")
+CARDS_DIR = os.path.join(ROOT, "cards")
 # 两个集合共用同一套 384 维 schema，只是数据不同
 COLLECTIONS = {"notes": "cns_notes", "problems": "cns_problems"}
 
@@ -233,7 +234,9 @@ def collect_problems():
         tags = meta.get("tags") or []
         level = str(meta.get("level") or "")
         status = str(meta.get("status") or "meta-only")
-        base = "%d-%s" % (year, code)
+        # 国赛/美赛会有同号题（都是 2016-A），ID 必须带赛事前缀，否则主键冲突
+        prefix = str(meta.get("contest") or "cumcm").lower()
+        base = "%s-%d-%s" % (prefix, year, code)
 
         head = "「%d %s %s」" % (year, code, title)
         if level:
@@ -246,6 +249,7 @@ def collect_problems():
         base_meta = {
             "year": year,
             "code": code,
+            "contest": str(meta.get("contest") or ""),
             "title": title,
             "level": level,
             "methods": "，".join(methods),
@@ -263,13 +267,49 @@ def collect_problems():
     return docs
 
 
+def collect_cards():
+    """读 cards/*.md：写作方法论（kind=style）与代码模板（kind=code）。
+    这些是**自己写的**结构化经验，不是任何人的获奖论文原文。"""
+    docs = []
+    for f in sorted(glob.glob(os.path.join(CARDS_DIR, "*.md"))):
+        try:
+            raw = open(f, "r", encoding="utf-8").read()
+        except Exception:
+            continue
+        meta, body = _parse_frontmatter(raw)
+        if not meta.get("id"):
+            continue
+        cid = str(meta["id"])
+        kind = str(meta.get("kind") or "style")
+        title = str(meta.get("title") or cid)
+        methods = meta.get("methods") or []
+        head = "「%s」" % title
+        if methods:
+            head += "涉及：" + "、".join(methods) + "。"
+        base = {
+            "year": 0,
+            "code": "",
+            "contest": str(meta.get("contest") or "both"),
+            "title": title,
+            "level": "",
+            "methods": "，".join(methods),
+            "status": "text-ready",
+            "kind": kind,
+            "section": "方法卡片",
+        }
+        for i, ch in enumerate(_chunks(body)) or [(0, head)]:
+            m2 = dict(base)
+            docs.append({"id": "%s:c%d" % (cid, i), "text": ch, "meta": m2})
+    return docs
+
+
 def collect_all(ns):
-    """ns: notes / problems / all"""
+    """ns: notes / problems / all。题库集合里同时放真题与卡片。"""
     if ns == "notes":
         return {"notes": collect_docs()}
     if ns == "problems":
-        return {"problems": collect_problems()}
-    return {"notes": collect_docs(), "problems": collect_problems()}
+        return {"problems": collect_problems() + collect_cards()}
+    return {"notes": collect_docs(), "problems": collect_problems() + collect_cards()}
 
 
 # ---------------------------------------------------------------- seekdb
@@ -408,8 +448,10 @@ def cmd_ingest(args):
 
 
 def _match(meta, args):
-    """结构化过滤（题库小时在 Python 侧过滤足够；大了再下推到 seekdb 的 where）。"""
+    """结构化过滤（题库还小，在 Python 侧过滤足够；大了再下推 seekdb 的 where）。"""
     meta = meta or {}
+    if getattr(args, "contest", "") and str(args.contest).upper() not in str(meta.get("contest") or "").upper():
+        return False
     if args.year and str(meta.get("year")) != str(args.year):
         return False
     if args.code and str(meta.get("code") or "").upper() != str(args.code).upper():
@@ -428,7 +470,7 @@ def cmd_search(args):
     if not q:
         print(json.dumps({"ok": False, "error": "空查询"}, ensure_ascii=False))
         return 1
-    has_filter = bool(args.year or args.code or args.level or args.method)
+    has_filter = bool(args.year or args.code or args.level or args.method or getattr(args, "contest", ""))
     want = int(args.k)
     # 有过滤条件时多召回一些，过滤后再截断
     n = max(want * 4, 40) if has_filter else want
@@ -488,14 +530,16 @@ def cmd_stats(args):
 
 def cmd_taxonomy(_args):
     """按方法族 / 年份统计题库（直接读文件，不连数据库）。--json 输出机器可读。"""
-    docs = collect_problems()
+    docs = collect_problems() + collect_cards()
     metas = [d["meta"] for d in docs if d["meta"].get("kind") == "meta"]
-    by_method, by_year, by_code, ready = {}, {}, {}, 0
+    cards = {d["meta"].get("title") for d in docs if d["meta"].get("kind") in ("style", "code")}
+    by_method, by_year, by_code, by_contest, ready = {}, {}, {}, {}, 0
     for m in metas:
         for fam in [x for x in str(m.get("methods") or "").split("，") if x]:
             by_method[fam] = by_method.get(fam, 0) + 1
         by_year[str(m.get("year"))] = by_year.get(str(m.get("year")), 0) + 1
         by_code[str(m.get("code"))] = by_code.get(str(m.get("code")), 0) + 1
+        by_contest[str(m.get("contest") or "?")] = by_contest.get(str(m.get("contest") or "?"), 0) + 1
         if str(m.get("status")) == "text-ready":
             ready += 1
     if _args.json:
@@ -503,12 +547,17 @@ def cmd_taxonomy(_args):
             "ok": True,
             "total": len(metas),
             "text_ready": ready,
+            "cards": len(cards),
             "by_year": by_year,
             "by_code": by_code,
+            "by_contest": by_contest,
             "by_method": by_method,
         }, ensure_ascii=False))
         return 0
-    print("题库：%d 道（题面已补 %d 道）" % (len(metas), ready))
+    print("题库：%d 道真题（题面已补 %d 道）+ %d 张方法卡片" % (len(metas), ready, len(cards)))
+    print("\n按赛事：")
+    for k in sorted(by_contest):
+        print("  %-6s %d" % (k, by_contest[k]))
     print("\n按年份：")
     for y in sorted(by_year):
         print("  %s  %d 道" % (y, by_year[y]))
@@ -532,6 +581,7 @@ def main():
     ap.add_argument("--code", default="")
     ap.add_argument("--level", default="")
     ap.add_argument("--method", default="")
+    ap.add_argument("--contest", default="", help="CUMCM / MCM / ICM / both")
     ap.add_argument("--json", action="store_true", help="taxonomy 用：输出机器可读 JSON")
     args = ap.parse_args()
     fn = {

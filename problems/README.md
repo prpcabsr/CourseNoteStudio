@@ -1,13 +1,19 @@
-# problems/ —— 国赛题库（数据源）
+# problems/ —— 数模题库（数据源）
 
 这个目录是**知识库中「题库」的数据源**：一道题一个 Markdown 文件，`kb.py` 读取后写进 seekdb 的
-`cns_problems` 集合。**它进版本库**（`problems/` 不在 `.gitignore` 里），所以题库是资产、可回溯。
+`cns_problems` 集合。**它进版本库**（不在 `.gitignore` 里），所以题库是资产、可回溯。
+
+方法论 / 代码模板卡片不在这里，在 `cards/`（写作规范 4 张 + 代码模板 2 张）。
 
 ## 文件命名
 
 ```
-problems/2023-C.md      # 年份-题号.md
+problems/cumcm-2023-C.md    # 国赛 2023 C
+problems/mcm-2024-A.md      # 美赛 MCM 2024 A
+problems/icm-2024-D.md      # 美赛 ICM 2024 D
 ```
+
+前缀必须是 `cumcm` / `mcm` / `icm`（国赛与美赛有同号题，前缀是主键的一部分）。
 
 ## 文件格式
 
@@ -15,25 +21,18 @@ problems/2023-C.md      # 年份-题号.md
 ---
 year: 2023
 code: C
+contest: CUMCM             # CUMCM / MCM / ICM
 title: 蔬菜类商品的自动定价与补货决策
-level: 本科                 # 本科 / 专科
-contest: CUMCM
+level: 本科                 # 国赛用；美赛留空
 methods: [需求预测, 定价优化, 规划]     # 方法族，检索与过滤都靠它
 tags: [销量相关, 损耗, 品类]
 status: meta-only           # meta-only（只有元数据）| text-ready（题面已补）
 source: http://www.mcm.edu.cn
-traps: []                   # 这题的坑，做完一题补一条
 ---
 
 ## 题目原文
 
 （从官网 PDF 粘过来）
-
-## 解题要点（做完自己填）
-
-- 我选的方法：
-- 关键假设：
-- 卡住的地方：
 ```
 
 **字段是硬约定**：`kb.py` 就按这些键读，改名字会导致该题被跳过。
@@ -49,7 +48,13 @@ traps: []                   # 这题的坑，做完一题补一条
 
 ## 当前覆盖
 
-2016–2025，每年 A/B/C 三道，共 **30 道**（`npm run kb:taxonomy` 看分布）。
+| 赛事 | 年份 | 题号 | 数量 |
+|---|---|---|---|
+| 国赛 CUMCM | 2016–2025 | A/B/C | 30 |
+| 美赛 MCM | 2016–2025 | A/B/C | 30 |
+| 美赛 ICM | 2016–2025 | D/E/F | 30 |
+
+合计 **90 道**（`npm run kb:taxonomy` 看分布）。题名据公开整理，**以 COMAP / CUMCM 原题为准**。
 
 ## 版权
 

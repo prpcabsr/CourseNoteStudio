@@ -86,6 +86,7 @@ function runKb(args, { timeoutMs = 120000 } = {}) {
 export async function kbSearch(query, k = 8, opts = {}) {
   const args = ['search', '--q', String(query || ''), '--k', String(k), '--ns', opts.ns || 'notes'];
   if (opts.year) args.push('--year', String(opts.year));
+  if (opts.contest) args.push('--contest', String(opts.contest));
   if (opts.code) args.push('--code', String(opts.code));
   if (opts.level) args.push('--level', String(opts.level));
   if (opts.method) args.push('--method', String(opts.method));
@@ -96,6 +97,7 @@ export async function kbSearch(query, k = 8, opts = {}) {
     ns: r.ns || opts.ns || 'notes',
     q: r.q,
     hits: (r.hits || []).map((h) => ({
+      id: String(h.id || ''),
       text: String(h.text || ''),
       project: String(h.meta?.project || ''),
       section: String(h.meta?.section || ''),
