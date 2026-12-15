@@ -6,7 +6,7 @@
 输出：比赛材料/课记-CourseNoteStudio-展示.pptx
 
 数据来自项目真实统计，不编造：
-  27 个任务 / 14 已出稿 / 100 节 / 17.9 万字 / 253 张板书抓拍 / 33 个测试
+  27 个任务 / 14 已出稿 / 100 节 / 17.9 万字 / 253 张板书抓拍 / 34 个测试
 """
 import os
 import sys
@@ -26,10 +26,8 @@ STATS = {
     "sections": 100,
     "chars": "17.9 万",
     "snaps": 253,
-    "tests": 33,
+    "tests": 34,
     "lines": "1.1 万",
-    "kb_chunks": 541,   # 知识库实测入库段数
-    "kb_query": "留数定理 无穷远点的留数怎么算",
 }
 
 # ---- 配色 ----
@@ -300,54 +298,42 @@ for i, (big, small) in enumerate(metrics):
 bullets(s, Inches(0.62), Inches(4.7), Inches(5.9), Inches(2.0), [
     "两门课实测：《数学物理方法》（留数/洛朗/伽马函数）、《模拟电子技术》（PN 结 → 放大电路）",
     "板书 253 张：含被擦版本，时间线可回溯",
-    "代码 11,093 行、33 个测试脚本，覆盖公式、版式、分页、渲染",
+    "代码 11,093 行、34 个测试脚本，覆盖公式、版式、分页、渲染",
 ], size=11.5)
 rect(s, Inches(6.9), Inches(4.7), Inches(5.8), Inches(1.95), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
 text(s, Inches(7.14), Inches(4.86), Inches(5.35), Inches(1.65),
      [("可复现的验收方式", 12.5, True, CYAN),
-      ("\n· 打开程序 → 新建任务贴任意课程链接 → 全程无需手工干预\n· 出稿后点「导出 PDF」，得到打印级 PDF（A4 / 米黄横线纸可选）\n· 33 个测试可一键跑：npm run test:ui / test:render / …", 10.5, False, INK)], line_spacing=1.3)
+      ("\n· 打开程序 → 新建任务贴任意课程链接 → 全程无需手工干预\n· 出稿后点「导出 PDF」，得到打印级 PDF（A4 / 米黄横线纸可选）\n· 34 个测试可一键跑：npm run test:ui / test:render / …", 10.5, False, INK)], line_spacing=1.3)
 footer(s, 7)
 
-# ---------------------------------------------------------------- 8 OceanBase 数据层
+# ---------------------------------------------------------------- 8 可靠性与打磨
 s = blank()
-header(s, 8, "数据层：接入 OceanBase 系向量库（seekdb），从「单段问答」到「全库问答」")
-layers = [("笔记 / 做题技巧", "100 节 · 17.9 万字", LIGHT, NAVY),
-          ("切片 + 本地向量化", "字符 n-gram → 384 维（无需外部 embedding 服务）", LIGHT, NAVY),
-          ("seekdb（OceanBase 系）", "嵌入式运行 · 向量索引 · 无需 Docker", RGBColor(0xE7, 0xF4, 0xF7), CYAN),
-          ("问 AI / 检索", "先召回全库最相关片段 → 再交给大模型", LIGHT, NAVY)]
-for i, (t, d, fill, col) in enumerate(layers):
-    y = Inches(1.9) + Inches(0.86) * i
-    rect(s, Inches(0.62), y, Inches(6.6), Inches(0.7), fill=fill, line=LINE, radius=True)
-    text(s, Inches(0.86), y + Inches(0.08), Inches(6.1), Inches(0.28), [(t, 11.5, True, col)])
-    text(s, Inches(0.86), y + Inches(0.36), Inches(6.1), Inches(0.26), [(d, 9.5, False, GRAY)])
-    if i < len(layers) - 1:
-        text(s, Inches(3.7), y + Inches(0.68), Inches(0.4), Inches(0.2), [("▼", 8, True, GRAY)])
-kb_rows = [
-    ("为什么用库里做检索", "笔记是「你自己的私有语料」，检索必须本地；向量索引比关键词更能扛同义改写"),
-    ("为什么选 seekdb", "OceanBase 系的单机/嵌入式向量库：pip 装即可跑，比赛演示不需要 Docker 与网络"),
-    ("换来什么", "问一道题时，模型能看到你「所有笔记」里最相关的几段，而不是只有选中的那一段"),
-    ("往哪走", "同一套检索层换数据集 = 数模题库（真题/解法/代码），见可行性分析"),
+header(s, 8, "可靠性与打磨：本地运行、失败可续跑、公式与排版自检", "这些不是标语，每一条都有对应的实现与测试")
+cards8 = [
+    ("🔒 全程本地", "下载、转写、抓帧、渲染都在本机完成；视频与板书不出本机。只有「整理成笔记」和「问 AI」的文字会发给你配置的模型接口。"),
+    ("⏯ 断点续跑", "7 段工序各自缓存；中断后重启只补没做完的工序。改了提示词可点「重写笔记」，跳过耗时的板书识别直接重排。"),
+    ("🧮 公式硬化 + 自检", "裸 LaTeX 自动补定界符（幂等，有单测守着）；KaTeX 渲染后再自检一遍，漏网的公式会被发现并修复。"),
+    ("✅ 34 个自动化测试", "覆盖公式、版式、分页、渲染、界面引用、提示词安全；每次改动都跑全套，坏了能第一时间发现。"),
 ]
-for i, (t, d) in enumerate(kb_rows):
-    y = Inches(1.9) + Inches(1.16) * i
-    rect(s, Inches(7.55), y, Inches(5.15), Inches(1.02), fill=LIGHT, line=LINE, radius=True)
-    text(s, Inches(7.76), y + Inches(0.1), Inches(4.75), Inches(0.3), [(t, 11, True, NAVY)])
-    text(s, Inches(7.76), y + Inches(0.4), Inches(4.75), Inches(0.55), [(d, 9.5, False, INK)], line_spacing=1.25)
-if STATS.get("kb_chunks"):
-    text(s, Inches(0.62), Inches(6.55), Inches(12.2), Inches(0.4),
-         [(f"实测：{STATS['kb_chunks']} 段笔记入库（0.87 秒）；检索「{STATS['kb_query']}」命中 29.29 第 2 节「无穷远点的留数」，并作为上下文注入问 AI。", 9.5, True, CYAN)])
-else:
-    text(s, Inches(0.62), Inches(6.35), Inches(12), Inches(0.4),
-         [("实现方式：pyseekdb 嵌入式客户端（项目自带 .kb-venv，不污染系统 Python）；检索失败自动降级，不影响主流程。", 10.5, False, GRAY)])
+for i, (t, d) in enumerate(cards8):
+    col, row = i % 2, i // 2
+    x = Inches(0.62) + Inches(6.15) * col
+    y = Inches(1.95) + Inches(1.85) * row
+    rect(s, x, y, Inches(5.95), Inches(1.65), fill=LIGHT, line=LINE, radius=True)
+    text(s, x + Inches(0.28), y + Inches(0.16), Inches(5.4), Inches(0.36), [(t, 14, True, NAVY)])
+    text(s, x + Inches(0.28), y + Inches(0.58), Inches(5.4), Inches(0.95), [(d, 10.5, False, INK)], line_spacing=1.35)
+rect(s, Inches(0.62), Inches(5.85), Inches(12.08), Inches(0.9), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
+text(s, Inches(0.88), Inches(5.98), Inches(11.6), Inches(0.7),
+     [("实测：", 11, True, CYAN), ("AI 审校改的每一处都经过一次独立复核才会落地，成稿附「按视频更正过的地方」；网断了也能把已完成的工序保住，接上网络再继续。", 11, False, INK)], line_spacing=1.3)
 footer(s, 8)
 
 # ---------------------------------------------------------------- 9 个人贡献 / AI / 迭代
 s = blank()
 header(s, 9, "个人贡献、AI 使用方式与开发迭代")
 cols = [
-    ("我做了什么", ["产品定义：7 段流水线、板书代际模型、「以最终版本为准」", "工程实现：Node 1.1 万行（服务端/前端/流水线/渲染/测试）", "模型接入：本地 VLM、本地 ASR、LLM 提示词与重试策略", "数据层：OceanBase 侧向量检索与 AI 函数实现（AI_EMBED / AI_COMPLETE / AI_RERANK、AI MODEL DDL、OLLAMA provider、max_concurrency）", "质量：33 个自动化测试 + 渲染后自检"], CYAN),
+    ("我做了什么", ["产品定义：7 段流水线、板书代际模型、「以最终版本为准」", "工程实现：Node 1.1 万行（服务端/前端/流水线/渲染/测试）", "模型接入：本地 VLM、本地 ASR、LLM 提示词与重试策略", "质量：34 个自动化测试 + 渲染后自检"], CYAN),
     ("AI 用在哪（逐项可核）", ["写代码：大模型辅助生成/重构，人负责方案与 review", "看板书：本地视觉模型逐帧描述 → 人设计代际/擦除规则", "听讲解：本地 ASR + 大模型纠错 → 人维护术语表", "写笔记：大模型按时间轴整理 → 人设计提示词与验收", "本次 PPT 文案：大模型辅助撰写，数据由程序统计核对"], ORANGE),
-    ("开发迭代", ["v1 能跑：下载→转写→出稿", "v2 板书：逐帧 + 代际/擦除追踪", "v3 质量：公式自愈、渲染自检、分页核对", "v4 会做题：套路/例题/AI 出题/右键问 AI", "v5 知识库：seekdb 向量检索接入（本次）"], NAVY),
+    ("开发迭代", ["v1 能跑：下载→转写→出稿", "v2 板书：逐帧 + 代际/擦除追踪", "v3 质量：公式自愈、渲染自检、分页核对", "v4 会做题：套路/例题/AI 出题/右键问 AI", "v5 打磨：问 AI 侧栏、笔记精简、板书原图只附图型"], NAVY),
 ]
 for i, (t, items, col) in enumerate(cols):
     x = Inches(0.62) + Inches(4.1) * i
@@ -360,12 +346,12 @@ footer(s, 9)
 s = blank()
 rect(s, 0, 0, SW, SH, fill=NAVY)
 text(s, Inches(0.9), Inches(0.85), Inches(11.5), Inches(0.5), [("展望", 13, True, CYAN)])
-text(s, Inches(0.9), Inches(1.25), Inches(11.5), Inches(0.6), [("一套底座，多套数据集", 30, True, WHITE)])
+text(s, Inches(0.9), Inches(1.25), Inches(11.5), Inches(0.6), [("一套流水线，多门课程", 30, True, WHITE)])
 text(s, Inches(0.9), Inches(2.15), Inches(11.4), Inches(0.5),
-     [("课程笔记是这个知识库的第一个数据集；同样的「切片 → 向量 → 检索 → 交给模型」可以复用到任何学科资料。", 13, False, RGBColor(0xC7, 0xD7, 0xE8))])
-boxes = [("今天", "课程笔记库", "27 个任务 / 100 节 / 253 张板书\n套路卡片 + 例题 + 问 AI"),
-         ("下一步", "数模题库", "真题 · 解法 · 可运行代码 · 论文骨架\n同一套检索层，换数据集"),
-         ("更远", "个人知识基础设施", "任何课程、任何资料\n私有、本地、可检索、可复用")]
+     [("课程笔记是这个工具的第一站；同样的「看板书 → 听讲解 → 整理成结构 → 出卷子」可以复用到任何课程。", 13, False, RGBColor(0xC7, 0xD7, 0xE8))])
+boxes = [("今天", "课程笔记", "27 个任务 / 100 节 / 253 张板书\n套路卡片 + 例题 + 问 AI"),
+         ("下一步", "更多学科", "同一套流水线：理科、工科课程\n讲义 → 套路 → 练习"),
+         ("更远", "个人学习基础设施", "任何课程、任何资料\n私有、本地、可复用")]
 for i, (tag, t, d) in enumerate(boxes):
     x = Inches(0.9) + Inches(3.95) * i
     rect(s, x, Inches(2.95), Inches(3.6), Inches(1.85), fill=RGBColor(0x14, 0x2E, 0x52), line=RGBColor(0x27, 0x4A, 0x75), radius=True)
@@ -374,7 +360,7 @@ for i, (tag, t, d) in enumerate(boxes):
     text(s, x + Inches(0.24), Inches(3.8), Inches(3.1), Inches(0.85), [(d, 9.5, False, RGBColor(0xAF, 0xC5, 0xDB))], line_spacing=1.3)
 text(s, Inches(0.9), Inches(5.35), Inches(11.4), Inches(1.2),
      [("「不是把视频变成文字，而是把知识变成可用的结构。」", 17, True, RGBColor(0x67, 0xE8, 0xF9)),
-      ("\n\n视频与板书不出本机；所有笔记、套路、索引都留在你自己的硬盘上。", 11.5, False, RGBColor(0x8F, 0xB3, 0xD9))], line_spacing=1.35)
+      ("\n\n视频与板书不出本机；所有笔记、套路、成稿都留在你自己的硬盘上。", 11.5, False, RGBColor(0x8F, 0xB3, 0xD9))], line_spacing=1.35)
 text(s, Inches(0.9), Inches(6.85), Inches(11), Inches(0.35), [("课记 · CourseNote Studio ｜ 武汉大学数智马拉松 ｜ 2026.12", 10, False, RGBColor(0x6F, 0x8C, 0xAC))])
 
 prs.save(OUT)
