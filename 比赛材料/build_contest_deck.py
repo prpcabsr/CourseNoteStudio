@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
-"""生成「课记 · CourseNote Studio」数智马拉松展示 PPT（≤10 页）。
+"""生成「课记 · CourseNote Studio」数智马拉松展示 PPT（v2：分条特色版）。
+
+v2 相对 v1 的改动：
+- 去掉所有**原始 LaTeX 源码**（v1 第 5/6 页在 WPS 里会显示 $...$ 文本，像没渲染好）
+- 去掉"仿界面卡片"式排版（卡片线条/公式在 WPS 里容易挤成一团）
+- 每个特色**分条列点**，一行一条：编号 + 加粗要点 + 说明，行距统一、不重叠
+- 全程只用纯文字 + 简单色块，任何 Office/WPS 都能正确显示
 
 用法（用 DSH 自带 python）：
     python build_contest_deck.py
-输出：比赛材料/课记-CourseNoteStudio-展示.pptx
-
-数据来自项目真实统计，不编造：
-  27 个任务 / 14 已出稿 / 100 节 / 17.9 万字 / 253 张板书抓拍 / 34 个测试
+输出：比赛材料/课记-CourseNoteStudio-展示.pptx（10 页）
 """
 import os
-import sys
 from pptx import Presentation
-from pptx.util import Inches, Pt, Emu
+from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
@@ -20,15 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "课记-CourseNoteStudio-展示.pptx")
 
 # ---- 真实数据（改这里即可重生成）----
-STATS = {
-    "tasks": 27,
-    "done": 14,
-    "sections": 100,
-    "chars": "17.9 万",
-    "snaps": 253,
-    "tests": 34,
-    "lines": "1.1 万",
-}
+STATS = {"tasks": 27, "done": 14, "sections": 100, "chars": "17.9 万", "snaps": 253, "tests": 34, "lines": "1.1 万"}
 
 # ---- 配色 ----
 NAVY = RGBColor(0x0B, 0x1F, 0x3A)
@@ -37,9 +31,11 @@ GRAY = RGBColor(0x5B, 0x6B, 0x82)
 LIGHT = RGBColor(0xF3, 0xF6, 0xFA)
 LINE = RGBColor(0xD8, 0xE0, 0xEA)
 CYAN = RGBColor(0x0E, 0x9F, 0xB5)
-ORANGE = RGBColor(0xD9, 0x77, 0x06)
-RED = RGBColor(0xB9, 0x1C, 0x1C)
+ORANGE = RGBColor(0xB4, 0x53, 0x09)
+AMBER_BG = RGBColor(0xFD, 0xF6, 0xE3)
+AMBER_LN = RGBColor(0xF3, 0xDC, 0xB0)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
+PALE = RGBColor(0xC7, 0xD7, 0xE8)
 FONT = "微软雅黑"
 
 prs = Presentation()
@@ -69,7 +65,6 @@ def rect(slide, x, y, w, h, fill=None, line=None, radius=False, shape=MSO_SHAPE.
 
 
 def text(slide, x, y, w, h, runs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, line_spacing=1.25):
-    """runs: [(text, size, bold, color), ...] 都放同一段；\n 换段落。"""
     tb = slide.shapes.add_textbox(x, y, w, h)
     tf = tb.text_frame
     tf.word_wrap = True
@@ -97,190 +92,154 @@ def text(slide, x, y, w, h, runs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, li
 
 def header(slide, no, title, sub=""):
     rect(slide, 0, 0, SW, Inches(0.06), fill=CYAN)
-    text(slide, Inches(0.62), Inches(0.34), Inches(11.6), Inches(0.5),
-         [(f"{no:02d}", 13, True, CYAN)])
-    text(slide, Inches(0.62), Inches(0.62), Inches(11.9), Inches(0.62),
-         [(title, 27, True, NAVY)])
+    text(slide, Inches(0.62), Inches(0.30), Inches(1.2), Inches(0.3), [(f"{no:02d}", 12.5, True, CYAN)])
+    text(slide, Inches(0.62), Inches(0.58), Inches(12.1), Inches(0.62), [(title, 26, True, NAVY)])
     if sub:
-        text(slide, Inches(0.62), Inches(1.24), Inches(11.9), Inches(0.4),
-             [(sub, 13, False, GRAY)])
+        text(slide, Inches(0.62), Inches(1.22), Inches(12.1), Inches(0.36), [(sub, 12.5, False, GRAY)])
 
 
 def footer(slide, n):
-    text(slide, Inches(0.62), Inches(7.02), Inches(9), Inches(0.3),
-         [("课记 · CourseNote Studio ｜ 武汉大学数智马拉松", 9.5, False, GRAY)])
-    text(slide, Inches(11.9), Inches(7.02), Inches(0.9), Inches(0.3),
-         [(f"{n} / 10", 9.5, False, GRAY)], align=PP_ALIGN.RIGHT)
+    text(slide, Inches(0.62), Inches(7.04), Inches(9), Inches(0.28), [("课记 · CourseNote Studio ｜ 武汉大学数智马拉松", 9.5, False, GRAY)])
+    text(slide, Inches(11.9), Inches(7.04), Inches(0.85), Inches(0.28), [(f"{n} / 10", 9.5, False, GRAY)], align=PP_ALIGN.RIGHT)
 
 
-def bullets(slide, x, y, w, h, items, size=14.5, gap=8, marker="·", color=INK):
+def rows(slide, x, y, w, h, items, size=13.5, gap=12, start=1, numbered=True):
+    """分条列表：编号 + 加粗要点 + 说明。items 为 [(要点, 说明), ...] 或 [str, ...]。"""
     tb = slide.shapes.add_textbox(x, y, w, h)
     tf = tb.text_frame
     tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.TOP
     tf.margin_left = 0
     tf.margin_right = 0
+    tf.margin_top = 0
+    tf.margin_bottom = 0
     first = True
-    for it in items:
+    for i, it in enumerate(items):
+        lead, detail = (it if isinstance(it, (tuple, list)) else (it, ""))
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
         p.space_after = Pt(gap)
         p.line_spacing = 1.3
         r = p.add_run()
-        r.text = f"{marker} {it}"
+        r.text = (f"{start + i:02d}   " if numbered else "·   ")
         r.font.size = Pt(size)
+        r.font.bold = True
         r.font.name = FONT
-        r.font.color.rgb = color
+        r.font.color.rgb = CYAN
+        r2 = p.add_run()
+        r2.text = lead
+        r2.font.size = Pt(size)
+        r2.font.bold = True
+        r2.font.name = FONT
+        r2.font.color.rgb = NAVY
+        if detail:
+            r3 = p.add_run()
+            r3.text = "  " + detail
+            r3.font.size = Pt(size)
+            r3.font.bold = False
+            r3.font.name = FONT
+            r3.font.color.rgb = INK
     return tb
+
+
+def panel(slide, x, y, w, h, fill=LIGHT, line=LINE):
+    return rect(slide, x, y, w, h, fill=fill, line=line, radius=True)
 
 
 # ---------------------------------------------------------------- 1 封面
 s = blank()
 rect(s, 0, 0, SW, SH, fill=NAVY)
 rect(s, 0, Inches(6.18), SW, Inches(0.05), fill=CYAN)
-text(s, Inches(0.9), Inches(1.5), Inches(11.5), Inches(0.5),
+text(s, Inches(0.9), Inches(1.15), Inches(11.5), Inches(0.4),
      [("武汉大学 · 数智马拉松 参赛作品", 14, False, RGBColor(0x8F, 0xB3, 0xD9))])
-text(s, Inches(0.9), Inches(2.05), Inches(11.5), Inches(1.1),
+text(s, Inches(0.9), Inches(1.72), Inches(11.5), Inches(1.15),
      [("课记 · CourseNote Studio", 46, True, WHITE)])
-text(s, Inches(0.9), Inches(3.25), Inches(11.5), Inches(1.4),
-     [("会看板书、听得懂讲解的课程笔记智能体", 24, True, RGBColor(0x67, 0xE8, 0xF9)),
-      ("\n把一整门课的视频，变成完整、可检索、还能出卷子的结构化笔记", 15, False, RGBColor(0xC7, 0xD7, 0xE8))])
-# 三个数字
-for i, (big, small) in enumerate([("27", "个课程任务已跑通"), ("253", "张板书逐帧追踪"), ("17.9 万", "字结构化笔记正文")]):
-    x = Inches(0.9) + Inches(3.9) * i
-    rect(s, x, Inches(4.85), Inches(3.5), Inches(0.95), fill=RGBColor(0x14, 0x2E, 0x52), line=RGBColor(0x27, 0x4A, 0x75), radius=True)
-    text(s, x + Inches(0.24), Inches(4.95), Inches(3.1), Inches(0.4), [(big, 20, True, CYAN)])
-    text(s, x + Inches(0.24), Inches(5.34), Inches(3.1), Inches(0.3), [(small, 10.5, False, RGBColor(0xAF, 0xC5, 0xDB))])
-text(s, Inches(0.9), Inches(6.35), Inches(11), Inches(0.4),
-     [("个人独立完成 ｜ 全程本地运行（视频与板书不出本机）｜ 2026.12", 12, False, RGBColor(0x8F, 0xB3, 0xD9))])
+text(s, Inches(0.9), Inches(2.95), Inches(11.5), Inches(0.6),
+     [("会看板书、听得懂讲解的课程笔记智能体", 24, True, RGBColor(0x67, 0xE8, 0xF9))])
+text(s, Inches(0.9), Inches(3.72), Inches(11.5), Inches(0.5),
+     [("把一整门课的视频，变成完整、可检索、还能出卷子的结构化笔记", 15, False, PALE)])
+text(s, Inches(0.9), Inches(4.75), Inches(11.6), Inches(0.5),
+     [(f"{STATS['tasks']} 个课程任务 ｜ {STATS['sections']} 节笔记 ｜ {STATS['chars']}字正文 ｜ {STATS['snaps']} 张板书抓拍", 14, False, RGBColor(0xAF, 0xC5, 0xDB))])
+text(s, Inches(0.9), Inches(6.45), Inches(11.5), Inches(0.4),
+     [("个人独立完成 ｜ 全程本地运行（视频与板书不出本机） ｜ 2026.12", 11.5, False, RGBColor(0x8F, 0xB3, 0xD9))])
 
-# ---------------------------------------------------------------- 2 痛点
+# ---------------------------------------------------------------- 2 使用场景 / 痛点
 s = blank()
 header(s, 2, "使用场景：问题不在「录不到」，而在「看不完、记不全、找不回」")
-cards = [
-    ("板书会被擦掉", "老师写满一屏、讲两句就擦。视频回看要一帧帧找，还得自己拼回完整推导 —— 理科课最要命的部分恰好最先消失。"),
+rows(s, Inches(0.62), Inches(1.95), Inches(12.1), Inches(3.1), [
+    ("板书会被擦掉", "老师写满一屏、讲两句就擦。回看要一帧帧找，还得自己拼回完整推导 —— 理科课最要命的部分恰好最先消失。"),
     ("进度条当不了笔记", "两小时的视频没有目录、没有公式、没有例题索引。复习时最典型的动作是：拖进度条，拖到放弃。"),
-    ("市面上只做「语音转文字」", "转写稿里公式全是乱的（\\int_{-\\infty}^{+\\infty} 变成 int 无穷），定理和例题糊成一片，还是要人来重排。"),
-]
-for i, (t, d) in enumerate(cards):
-    x = Inches(0.62) + Inches(4.1) * i
-    rect(s, x, Inches(1.95), Inches(3.85), Inches(2.05), fill=LIGHT, line=LINE, radius=True)
-    text(s, x + Inches(0.26), Inches(2.14), Inches(3.35), Inches(0.4), [(t, 15, True, NAVY)])
-    text(s, x + Inches(0.26), Inches(2.6), Inches(3.35), Inches(1.3), [(d, 11.5, False, INK)], line_spacing=1.35)
-rect(s, Inches(0.62), Inches(4.25), Inches(12.1), Inches(1.15), fill=RGBColor(0xFE, 0xF7, 0xE8), line=RGBColor(0xF3, 0xDC, 0xB0), radius=True)
-text(s, Inches(0.9), Inches(4.45), Inches(11.5), Inches(0.8),
+    ("同类工具只做「语音转文字」", "转写稿里公式和推导糊成一片，定理、例题混在一起，还是要人来重排。"),
+], size=13.5, gap=18)
+panel(s, Inches(0.62), Inches(4.62), Inches(12.1), Inches(1.25), fill=AMBER_BG, line=AMBER_LN)
+text(s, Inches(0.92), Inches(4.80), Inches(11.6), Inches(0.95),
      [("关键判断：板书是知识的主干，而它恰恰是「唯一会消失」的载体。", 15, True, ORANGE),
-      ("\n所以本作品把板书当成一等公民：逐帧追踪它、按「块 + 版本」切分它、并以老师最终写下的版本为准。", 11.5, False, INK)])
-text(s, Inches(0.62), Inches(5.72), Inches(12), Inches(0.9),
+      ("\n所以本作品把板书当成一等公民：逐帧追踪它、按「块 + 版本」切分它，并以老师最终写下的版本为准。", 11.5, False, INK)], line_spacing=1.3)
+text(s, Inches(0.62), Inches(6.15), Inches(12.1), Inches(0.5),
      [("同类产品的差距不在语音识别（这已经很成熟），而在「板书的结构化」—— 这是本作品的全部重心。", 12, False, GRAY)])
 footer(s, 2)
 
-# ---------------------------------------------------------------- 3 方案总览
+# ---------------------------------------------------------------- 3 特色总览
 s = blank()
-header(s, 3, "方案总览：7 段流水线，每一步都可单独重跑")
-steps = [("① 取流", "视频下载\n/ 本地拖入"), ("② 听", "本地语音识别\n+sherpa-onnx"), ("③ 看", "逐帧抓拍\n+本地视觉模型"),
-         ("④ 读", "板书代际\n/擦除判定"), ("⑤ 想", "讲稿×板书\n时间轴对齐"), ("⑥ 校", "大模型审校\n数学错误"), ("⑦ 出稿", "KaTeX 渲染\n→ 打印级 PDF")]
-w = Inches(1.62)
-gap = Inches(0.145)
-for i, (t, d) in enumerate(steps):
-    x = Inches(0.62) + (w + gap) * i
-    rect(s, x, Inches(2.1), w, Inches(1.5), fill=NAVY if i in (2, 3, 4) else RGBColor(0x1E, 0x33, 0x52), radius=True)
-    text(s, x + Inches(0.14), Inches(2.24), w - Inches(0.2), Inches(0.35), [(t, 13.5, True, CYAN)])
-    text(s, x + Inches(0.14), Inches(2.65), w - Inches(0.2), Inches(0.8), [(d, 10, False, RGBColor(0xD3, 0xDF, 0xEC))], line_spacing=1.2)
-    if i < len(steps) - 1:
-        text(s, x + w - Inches(0.02), Inches(2.62), Inches(0.2), Inches(0.4), [("›", 16, True, CYAN)])
-text(s, Inches(0.62), Inches(3.85), Inches(12), Inches(0.4),
-     [("深色三步是本作品的差异点：把「板书」从图片变成可推理的结构（块 → 版本 → 事实）", 11.5, False, GRAY)])
-bullets(s, Inches(0.62), Inches(4.35), Inches(5.9), Inches(2.2), [
-    "全程本地：下载 / 转写 / 抓帧 / 渲染都在本机；只有「整理成笔记」调用用户自备的大模型 Key",
-    "零构建前端 + Node 24 ESM，无外部服务依赖，双击启动",
-    "每一步都有断点与缓存：失败可单步重跑，不必从头再来",
-], size=12.5)
-bullets(s, Inches(6.9), Inches(4.35), Inches(5.9), Inches(2.2), [
-    "板书代际：同一块黑板被擦写多次 → 按「代」切分，保留被擦内容",
-    "「以最终版本为准」：老师更正过的地方，只留正确版本并标注",
-    "公式硬化：裸 LaTeX 自动补定界符（幂等），KaTeX 渲染后自检",
-], size=12.5)
+header(s, 3, "六个特色，一句话一个", "全部围绕同一个目标：把板书和讲解变成可复习、可练习的结构化笔记")
+rows(s, Inches(0.62), Inches(1.95), Inches(12.1), Inches(4.7), [
+    ("逐帧追踪板书", "按「块 + 版本」切分，擦了也留，只认最终版本"),
+    ("听得懂讲解", "本地语音识别 + 同音术语纠错（基限→极限、罗朗→洛朗、科西→柯西）"),
+    ("公式与例题不丢", "严格排版；半裸公式自动补定界符；例题必记题面与关键步骤"),
+    ("从笔记到会做题", "整章做题技巧 + 课程原例题 + 一键让 AI 出同类题"),
+    ("随时问 AI", "选中任意一行右键提问，回答出现在右侧窄栏，不打断阅读"),
+    ("全程本地、可续跑", "视频与板书不出本机；7 段工序断点续跑；34 个自动化测试"),
+], size=14, gap=20)
 footer(s, 3)
 
-# ---------------------------------------------------------------- 4 板书追踪
+# ---------------------------------------------------------------- 4 特色① 板书追踪
 s = blank()
-header(s, 4, "核心功能 ①：板书逐帧追踪 —— 擦了也不丢，且只认最终版本", "真实课堂：同一块黑板在一节课里被擦了 3 次，每一版都进了时间线")
-rows = [("第 1 版", "定义 + 前提条件", "被擦（保留在时间线）", GRAY),
-        ("第 2 版", "推导过程（含一处写错）", "被擦 + 口头更正", GRAY),
-        ("第 3 版", "最终结论（正确版）", "进笔记正文", CYAN)]
-for i, (a, b, c, col) in enumerate(rows):
-    y = Inches(1.95) + Inches(0.62) * i
-    rect(s, Inches(0.62), y, Inches(1.3), Inches(0.5), fill=LIGHT, line=LINE, radius=True)
-    text(s, Inches(0.75), y + Inches(0.13), Inches(1.1), Inches(0.3), [(a, 11, True, NAVY)])
-    text(s, Inches(2.05), y + Inches(0.13), Inches(3.4), Inches(0.3), [(b, 11.5, False, INK)])
-    text(s, Inches(5.55), y + Inches(0.13), Inches(3.2), Inches(0.3), [(c, 11.5, True, col)])
-rect(s, Inches(9.0), Inches(1.9), Inches(3.75), Inches(2.0), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
-text(s, Inches(9.2), Inches(2.05), Inches(3.4), Inches(1.7),
-     [("怎么判定「擦了」", 12.5, True, CYAN),
-      ("\n· 相邻抓拍做板面相似度，突变即换代\n· 识别“擦掉/重写”类口头指令\n· 同一代取最后一屏（最完整）", 10.5, False, INK)], line_spacing=1.3)
-text(s, Inches(0.62), Inches(3.95), Inches(8.3), Inches(0.4), [("为什么必须这样：没有「块+版本」，公式推导就会前后矛盾，且无法判断哪一版才对。", 11.5, False, GRAY)])
-for i, t in enumerate(["① 板书是骨架：公式、定理、例题步骤一律以板书为准", "② 擦除不是丢失：被擦版本进时间线，可回溯老师怎么想到的", "③ 更正优先：材料里给出「★老师曾更正」清单，逐条落实", "④ 不猜：材料不足时明写「以板书最终版本为准」，不并列矛盾版本"]):
-    y = Inches(4.45) + Inches(0.52) * i
-    rect(s, Inches(0.62), y, Inches(0.34), Inches(0.34), fill=CYAN, radius=True)
-    text(s, Inches(0.7), y + Inches(0.06), Inches(0.3), Inches(0.25), [("✓", 10, True, WHITE)])
-    text(s, Inches(1.12), y + Inches(0.02), Inches(11.4), Inches(0.4), [(t, 12, False, INK)])
+header(s, 4, "特色 ①：逐帧追踪板书 —— 擦了也不丢，且只认最终版本", "真实课堂：同一块黑板在一节课里会被擦写多次，每一版都进时间线")
+rows(s, Inches(0.62), Inches(1.95), Inches(12.1), Inches(3.4), [
+    ("怎么判定换代", "相邻抓拍做板面相似度，突变即换代；同时识别「擦掉 / 重写」这一类口头指令。"),
+    ("每一代怎么取", "同一代取最后一屏（最完整）；被擦掉的版本保留在时间线里，可回溯老师是怎么想到的。"),
+    ("更正优先", "老师更正过的地方只保留正确版本，并在改动处标注「按视频更正」。"),
+    ("不猜", "材料不足时明写「以板书最终版本为准」，绝不并列矛盾的两个版本。"),
+], size=14, gap=18)
+panel(s, Inches(0.62), Inches(5.15), Inches(12.1), Inches(0.95))
+text(s, Inches(0.92), Inches(5.29), Inches(11.6), Inches(0.7),
+     [("为什么必须这样：没有「块 + 版本」，公式推导就会前后矛盾，也无法判断哪一版才对 —— 而这正是理科笔记最不能错的地方。", 11.5, False, INK)], line_spacing=1.3)
 footer(s, 4)
 
-# ---------------------------------------------------------------- 5 听得懂 + 想得深
+# ---------------------------------------------------------------- 5 特色②③ 听得懂 + 不丢
 s = blank()
-header(s, 5, "核心功能 ②：听得懂（术语纠错）＋ 想得深（例题与公式不缺）")
-rect(s, Inches(0.62), Inches(1.95), Inches(5.95), Inches(2.55), fill=LIGHT, line=LINE, radius=True)
-text(s, Inches(0.85), Inches(2.1), Inches(5.5), Inches(0.35), [("术语纠错：把同音错字改正", 13.5, True, NAVY)])
-fixes = [("基限", "极限"), ("单根点", "极点"), ("罗朗", "洛朗"), ("科西", "柯西"), ("留数定理／留数定律", "留数定理")]
-for i, (a, b) in enumerate(fixes):
-    y = Inches(2.55) + Inches(0.36) * i
-    text(s, Inches(0.9), y, Inches(2.4), Inches(0.3), [(a, 11, False, RED)])
-    text(s, Inches(2.5), y, Inches(0.5), Inches(0.3), [("→", 11, True, GRAY)])
-    text(s, Inches(2.75), y, Inches(2.0), Inches(0.3), [(b, 11, True, CYAN)])
-    text(s, Inches(4.3), y, Inches(2.1), Inches(0.3), [("（按上下文自动判定）", 9, False, GRAY)])
-rect(s, Inches(6.75), Inches(1.95), Inches(5.95), Inches(2.55), fill=LIGHT, line=LINE, radius=True)
-text(s, Inches(6.98), Inches(2.1), Inches(5.5), Inches(0.35), [("公式硬化：一个符号都不许裸着", 13.5, True, NAVY)])
-text(s, Inches(6.98), Inches(2.55), Inches(5.4), Inches(0.9),
-     [("识别结果常把公式写成半裸状态：", 10.5, False, GRAY),
-      ("C_{-1}、e^{1/z}、lim_{r→0}", 11.5, True, RED),
-      ("→ 自动补定界符 + 规范化 → ", 10.5, False, GRAY),
-      ("$C_{-1}$、$e^{1/z}$、$\\lim_{r\\to 0}$", 11.5, True, CYAN)], line_spacing=1.35)
-text(s, Inches(6.98), Inches(3.55), Inches(5.4), Inches(0.8),
-     [("幂等修复：同一段重复处理不会越修越坏（有单测守着）；渲染后再自检一遍，漏网的公式会被发现。", 10.5, False, INK)], line_spacing=1.3)
-rect(s, Inches(0.62), Inches(4.7), Inches(12.08), Inches(1.65), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
-text(s, Inches(0.88), Inches(4.86), Inches(11.6), Inches(1.35),
-     [("例题必须完整记录（这是笔记里最值钱的部分）", 13, True, CYAN),
-      ("\n题号、已知条件、要求算什么 —— 全部写出来；老师随堂举的例子同样算例题；解答保留关键步骤。", 11, False, INK),
-      ("\n不允许把题面省略成「老师讲了一道例题」，也不允许自己编题。", 11, True, ORANGE)], line_spacing=1.35)
+header(s, 5, "特色 ②③：听得懂讲解，公式和例题一个都不丢")
+panel(s, Inches(0.62), Inches(1.85), Inches(5.95), Inches(3.55))
+rect(s, Inches(0.62), Inches(1.95), Inches(0.07), Inches(3.35), fill=CYAN)
+text(s, Inches(0.95), Inches(2.0), Inches(5.4), Inches(0.4), [("② 听得懂", 16, True, NAVY)])
+rows(s, Inches(0.95), Inches(2.55), Inches(5.35), Inches(2.6), [
+    "讲稿用本地语音识别转写，不依赖云端",
+    "同音错字按上下文自动纠正：基限→极限、单根点→极点、罗朗→洛朗、科西→柯西",
+    "术语表可维护，纠错有依据、可回查",
+], size=12.5, gap=15, numbered=False)
+panel(s, Inches(6.77), Inches(1.85), Inches(5.95), Inches(3.55))
+rect(s, Inches(6.77), Inches(1.95), Inches(0.07), Inches(3.35), fill=CYAN)
+text(s, Inches(7.10), Inches(2.0), Inches(5.4), Inches(0.4), [("③ 公式与例题不丢", 16, True, NAVY)])
+rows(s, Inches(7.10), Inches(2.55), Inches(5.35), Inches(2.6), [
+    "公式一律严格排版；识别结果里半裸的公式会自动补定界符并规范化（幂等，有单测守着）",
+    "渲染后再自检一遍，漏网的公式会被发现并修复",
+    "例题必须完整记录：题号、已知条件、要求算什么、解答关键步骤；不许省成「老师讲了一道例题」，也不许自己编题",
+], size=12.5, gap=15, numbered=False)
+text(s, Inches(0.62), Inches(5.65), Inches(12.1), Inches(0.4),
+     [("这两条决定笔记能不能直接用：听错术语、公式缺一半，复习时就只能重新看视频。", 11.5, False, GRAY)])
 footer(s, 5)
 
-# ---------------------------------------------------------------- 6 会做题
+# ---------------------------------------------------------------- 6 特色④⑤ 会做题 + 问 AI
 s = blank()
-header(s, 6, "核心功能 ③：从「有笔记」到「会做题」", "跨讲次勾选 → 整章做题技巧手册：套路卡片 + 课程原例题 + AI 出同类题")
-rect(s, Inches(0.62), Inches(1.9), Inches(7.55), Inches(4.8), fill=WHITE, line=LINE, radius=True)
-text(s, Inches(0.88), Inches(2.02), Inches(7.0), Inches(0.35), [("套路 3 ｜ 实轴有单极点：小圆弧引理", 14, True, NAVY)])
-text(s, Inches(0.88), Inches(2.40), Inches(7.0), Inches(0.4),
-     [("什么条件：", 10, True, GRAY), ("$f(z)e^{ipz}$ 在实轴上有单极点（如 $e^{iz}/z$ 在 $z=0$）", 10, False, INK)], line_spacing=1.2)
-text(s, Inches(0.88), Inches(2.84), Inches(7.0), Inches(0.4),
-     [("用哪个工具：", 10, True, GRAY), ("$\\lim_{r\\to0}\\int_{C_r}f\\,dz=i(\\theta_2-\\theta_1)\\operatorname{Res}_{z=a}f$", 10, False, INK)], line_spacing=1.2)
-text(s, Inches(0.88), Inches(3.30), Inches(7.0), Inches(0.3), [("解题步骤", 10.5, True, GRAY)])
-for i, t in enumerate(["1. 实轴单极点处作小圆弧绕开（常取上半平面小圆弧）", "2. 围道内只含上半平面奇点，用留数定理", "3. 小圆弧贡献：上半圆弧为 $i\\pi\\operatorname{Res}$，顺时针为 $-i\\pi\\operatorname{Res}$"]):
-    text(s, Inches(0.95), Inches(3.58) + Inches(0.30) * i, Inches(7.0), Inches(0.28), [(t, 9.5, False, INK)])
-rect(s, Inches(0.88), Inches(4.55), Inches(7.0), Inches(1.28), fill=RGBColor(0xFE, 0xF7, 0xE8), line=RGBColor(0xF3, 0xDC, 0xB0), radius=True)
-text(s, Inches(1.05), Inches(4.66), Inches(6.7), Inches(1.05),
-     [("课程里的例题与解题过程", 10.5, True, ORANGE),
-      ("\n题目｜计算 $\\int_0^{2\\pi}\\frac{d\\theta}{1+a\\cos\\theta}\\ (|a|<1)$", 9, False, INK),
-      ("\n解题过程｜$z=e^{i\\theta}$ 化单位圆 → 两根之积为 1，取圆内一根 → 求留数 → $\\frac{2\\pi}{\\sqrt{1-a^2}}$", 9, False, INK)], line_spacing=1.2)
-rect(s, Inches(0.88), Inches(5.98), Inches(2.1), Inches(0.42), fill=CYAN, radius=True)
-text(s, Inches(1.0), Inches(6.08), Inches(2.0), Inches(0.3), [("AI 出类似题目", 10.5, True, WHITE)])
-bullets(s, Inches(8.5), Inches(1.95), Inches(4.3), Inches(4.6), [
-    "套路按「知识逻辑」排，不按视频时间排",
-    "每个套路配课程原例题 + 解题过程（不是只给答案）",
-    "一键让 AI 出 3 道同类题（基础/进阶/拔高），带答案",
-    "删掉重复内容：同一知识点只出现一次",
-    "整套手册可存、可删、可下载 Markdown",
-    "读笔记时选中任意一段 → 右键「问 AI」→ 右侧窄栏回答，不打断阅读",
-], size=11.5)
+header(s, 6, "特色 ④⑤：从「有笔记」到「会做题」，卡住了随时问")
+rows(s, Inches(0.62), Inches(1.95), Inches(12.1), Inches(4.6), [
+    ("跨讲次勾选", "一章常分好几讲：把多个任务 / 小节圈起来，生成整章「做题技巧手册」。"),
+    ("每个套路卡", "什么时候用 → 用什么工具 → 解题步骤 → 常见易错，一样不少。"),
+    ("课程原例题", "每个套路都配课程里的例题与解题过程，不是只给答案。"),
+    ("AI 出同类题", "一键出 3 道同类题（基础 / 进阶 / 拔高），带答案。"),
+    ("组织方式", "按知识逻辑排，不按视频时间排；同一知识点只出现一次，不重复刷屏。"),
+    ("问 AI", "读笔记时选中任意一段 → 右键「问 AI」→ 回答出现在右侧窄栏，不打断阅读。"),
+], size=14, gap=19)
 footer(s, 6)
 
 # ---------------------------------------------------------------- 7 运行效果
@@ -295,73 +254,100 @@ for i, (big, small) in enumerate(metrics):
     rect(s, x, y, Inches(3.85), Inches(1.12), fill=LIGHT, line=LINE, radius=True)
     text(s, x + Inches(0.24), y + Inches(0.16), Inches(3.3), Inches(0.5), [(big, 26, True, CYAN)])
     text(s, x + Inches(0.24), y + Inches(0.72), Inches(3.3), Inches(0.3), [(small, 10.5, False, GRAY)])
-bullets(s, Inches(0.62), Inches(4.7), Inches(5.9), Inches(2.0), [
-    "两门课实测：《数学物理方法》（留数/洛朗/伽马函数）、《模拟电子技术》（PN 结 → 放大电路）",
-    "板书 253 张：含被擦版本，时间线可回溯",
-    "代码 11,093 行、34 个测试脚本，覆盖公式、版式、分页、渲染",
-], size=11.5)
-rect(s, Inches(6.9), Inches(4.7), Inches(5.8), Inches(1.95), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
-text(s, Inches(7.14), Inches(4.86), Inches(5.35), Inches(1.65),
-     [("可复现的验收方式", 12.5, True, CYAN),
-      ("\n· 打开程序 → 新建任务贴任意课程链接 → 全程无需手工干预\n· 出稿后点「导出 PDF」，得到打印级 PDF（A4 / 米黄横线纸可选）\n· 34 个测试可一键跑：npm run test:ui / test:render / …", 10.5, False, INK)], line_spacing=1.3)
+rows(s, Inches(0.62), Inches(4.75), Inches(12.1), Inches(1.4), [
+    "两门课实测：《数学物理方法》（留数 / 洛朗 / 伽马函数）与《模拟电子技术》（PN 结 → 放大电路）",
+    "板书含被擦版本，时间线可回溯；代码 11,093 行，34 个测试脚本覆盖公式、版式、分页、渲染",
+], size=12, gap=10, numbered=False)
+panel(s, Inches(0.62), Inches(6.05), Inches(12.1), Inches(0.75))
+text(s, Inches(0.95), Inches(6.16), Inches(11.5), Inches(0.5),
+     [("可复现：打开程序 → 新建任务贴任意课程链接 → 全程无需手工干预 → 出稿后一键导出打印级 PDF。", 11.5, False, INK)])
 footer(s, 7)
 
-# ---------------------------------------------------------------- 8 可靠性与打磨
+# ---------------------------------------------------------------- 8 特色⑥ 可靠性与本地
 s = blank()
-header(s, 8, "可靠性与打磨：本地运行、失败可续跑、公式与排版自检", "这些不是标语，每一条都有对应的实现与测试")
-cards8 = [
-    ("🔒 全程本地", "下载、转写、抓帧、渲染都在本机完成；视频与板书不出本机。只有「整理成笔记」和「问 AI」的文字会发给你配置的模型接口。"),
-    ("⏯ 断点续跑", "7 段工序各自缓存；中断后重启只补没做完的工序。改了提示词可点「重写笔记」，跳过耗时的板书识别直接重排。"),
-    ("🧮 公式硬化 + 自检", "裸 LaTeX 自动补定界符（幂等，有单测守着）；KaTeX 渲染后再自检一遍，漏网的公式会被发现并修复。"),
-    ("✅ 34 个自动化测试", "覆盖公式、版式、分页、渲染、界面引用、提示词安全；每次改动都跑全套，坏了能第一时间发现。"),
-]
-for i, (t, d) in enumerate(cards8):
-    col, row = i % 2, i // 2
-    x = Inches(0.62) + Inches(6.15) * col
-    y = Inches(1.95) + Inches(1.85) * row
-    rect(s, x, y, Inches(5.95), Inches(1.65), fill=LIGHT, line=LINE, radius=True)
-    text(s, x + Inches(0.28), y + Inches(0.16), Inches(5.4), Inches(0.36), [(t, 14, True, NAVY)])
-    text(s, x + Inches(0.28), y + Inches(0.58), Inches(5.4), Inches(0.95), [(d, 10.5, False, INK)], line_spacing=1.35)
-rect(s, Inches(0.62), Inches(5.85), Inches(12.08), Inches(0.9), fill=RGBColor(0xEF, 0xF8, 0xFA), line=RGBColor(0xB6, 0xE0, 0xE8), radius=True)
-text(s, Inches(0.88), Inches(5.98), Inches(11.6), Inches(0.7),
-     [("实测：", 11, True, CYAN), ("AI 审校改的每一处都经过一次独立复核才会落地，成稿附「按视频更正过的地方」；网断了也能把已完成的工序保住，接上网络再继续。", 11, False, INK)], line_spacing=1.3)
+header(s, 8, "特色 ⑥：全程本地、失败可续跑、结果可验收")
+rows(s, Inches(0.62), Inches(1.95), Inches(12.1), Inches(4.4), [
+    ("全程本地", "下载、转写、抓帧、渲染都在本机完成；视频与板书不出本机。"),
+    ("断点续跑", "7 段工序各自缓存；中断后重启只补没做完的工序，不必从头再来。"),
+    ("想重排就重排", "改了提示词可点「重写笔记」，跳过耗时的板书识别直接重排。"),
+    ("可验收", "34 个自动化测试覆盖公式、版式、分页、渲染；出稿后一键导出打印级 PDF。"),
+    ("改错有复核", "AI 审校改的每一处都再经一次独立复核才会落地，成稿附「按视频更正过的地方」。"),
+], size=14, gap=20)
 footer(s, 8)
 
 # ---------------------------------------------------------------- 9 个人贡献 / AI / 迭代
 s = blank()
 header(s, 9, "个人贡献、AI 使用方式与开发迭代")
 cols = [
-    ("我做了什么", ["产品定义：7 段流水线、板书代际模型、「以最终版本为准」", "工程实现：Node 1.1 万行（服务端/前端/流水线/渲染/测试）", "模型接入：本地 VLM、本地 ASR、LLM 提示词与重试策略", "质量：34 个自动化测试 + 渲染后自检"], CYAN),
-    ("AI 用在哪（逐项可核）", ["写代码：大模型辅助生成/重构，人负责方案与 review", "看板书：本地视觉模型逐帧描述 → 人设计代际/擦除规则", "听讲解：本地 ASR + 大模型纠错 → 人维护术语表", "写笔记：大模型按时间轴整理 → 人设计提示词与验收", "本次 PPT 文案：大模型辅助撰写，数据由程序统计核对"], ORANGE),
-    ("开发迭代", ["v1 能跑：下载→转写→出稿", "v2 板书：逐帧 + 代际/擦除追踪", "v3 质量：公式自愈、渲染自检、分页核对", "v4 会做题：套路/例题/AI 出题/右键问 AI", "v5 打磨：问 AI 侧栏、笔记精简、板书原图只附图型"], NAVY),
+    ("我做了什么", [
+        "产品定义：7 段流水线、板书代际模型、「以最终版本为准」",
+        "工程实现：Node 端 1.1 万行（服务端/前端/流水线/渲染/测试）",
+        "模型接入：本地 VLM、本地 ASR、LLM 提示词与重试策略",
+        "质量：34 个自动化测试 + 渲染后自检",
+    ], CYAN),
+    ("AI 用在哪（逐项可核）", [
+        "写代码：大模型辅助生成/重构，人负责方案与 review",
+        "看板书：本地视觉模型逐帧描述 → 人定代际/擦除规则",
+        "听讲解：本地 ASR + 大模型纠错 → 人维护术语表",
+        "写笔记：大模型按时间轴整理 → 人设计提示词与验收",
+        "本次 PPT：大模型辅助撰写，数据由程序统计",
+    ], ORANGE),
+    ("开发迭代", [
+        "v1 能跑：下载 → 转写 → 出稿",
+        "v2 板书：逐帧 + 代际 / 擦除追踪",
+        "v3 质量：公式自愈、渲染自检、分页核对",
+        "v4 会做题：套路 / 例题 / AI 出题 / 右键问 AI",
+        "v5 打磨：问 AI 侧栏、笔记精简、板书原图只附图型",
+    ], NAVY),
 ]
 for i, (t, items, col) in enumerate(cols):
     x = Inches(0.62) + Inches(4.1) * i
     rect(s, x, Inches(1.9), Inches(3.85), Inches(0.42), fill=col, radius=True)
     text(s, x + Inches(0.2), Inches(1.97), Inches(3.4), Inches(0.3), [(t, 12, True, WHITE)])
-    bullets(s, x, Inches(2.48), Inches(3.7), Inches(4.1), items, size=10, gap=7, marker="·")
+    rows(s, x, Inches(2.55), Inches(3.75), Inches(3.9), items, size=10, gap=8, numbered=False)
 footer(s, 9)
 
 # ---------------------------------------------------------------- 10 展望
 s = blank()
 rect(s, 0, 0, SW, SH, fill=NAVY)
-text(s, Inches(0.9), Inches(0.85), Inches(11.5), Inches(0.5), [("展望", 13, True, CYAN)])
-text(s, Inches(0.9), Inches(1.25), Inches(11.5), Inches(0.6), [("一套流水线，多门课程", 30, True, WHITE)])
-text(s, Inches(0.9), Inches(2.15), Inches(11.4), Inches(0.5),
-     [("课程笔记是这个工具的第一站；同样的「看板书 → 听讲解 → 整理成结构 → 出卷子」可以复用到任何课程。", 13, False, RGBColor(0xC7, 0xD7, 0xE8))])
-boxes = [("今天", "课程笔记", "27 个任务 / 100 节 / 253 张板书\n套路卡片 + 例题 + 问 AI"),
-         ("下一步", "更多学科", "同一套流水线：理科、工科课程\n讲义 → 套路 → 练习"),
-         ("更远", "个人学习基础设施", "任何课程、任何资料\n私有、本地、可复用")]
-for i, (tag, t, d) in enumerate(boxes):
-    x = Inches(0.9) + Inches(3.95) * i
-    rect(s, x, Inches(2.95), Inches(3.6), Inches(1.85), fill=RGBColor(0x14, 0x2E, 0x52), line=RGBColor(0x27, 0x4A, 0x75), radius=True)
-    text(s, x + Inches(0.24), Inches(3.08), Inches(3.1), Inches(0.3), [(tag, 10, True, CYAN)])
-    text(s, x + Inches(0.24), Inches(3.38), Inches(3.1), Inches(0.35), [(t, 14, True, WHITE)])
-    text(s, x + Inches(0.24), Inches(3.8), Inches(3.1), Inches(0.85), [(d, 9.5, False, RGBColor(0xAF, 0xC5, 0xDB))], line_spacing=1.3)
-text(s, Inches(0.9), Inches(5.35), Inches(11.4), Inches(1.2),
-     [("「不是把视频变成文字，而是把知识变成可用的结构。」", 17, True, RGBColor(0x67, 0xE8, 0xF9)),
-      ("\n\n视频与板书不出本机；所有笔记、套路、成稿都留在你自己的硬盘上。", 11.5, False, RGBColor(0x8F, 0xB3, 0xD9))], line_spacing=1.35)
+text(s, Inches(0.9), Inches(0.8), Inches(11.5), Inches(0.4), [("展望", 13, True, CYAN)])
+text(s, Inches(0.9), Inches(1.2), Inches(11.5), Inches(0.6), [("一套流水线，多门课程", 30, True, WHITE)])
+tb = s.shapes.add_textbox(Inches(0.9), Inches(2.25), Inches(11.5), Inches(2.3))
+tf = tb.text_frame
+tf.word_wrap = True
+tf.margin_left = 0
+tf.margin_right = 0
+tf.margin_top = 0
+tf.margin_bottom = 0
+for i, (lead, detail) in enumerate([
+    ("今天", "课程笔记 —— 27 个任务 / 100 节 / 253 张板书，套路卡片 + 例题 + 问 AI"),
+    ("下一步", "更多学科 —— 同一套流水线：理科、工科课程，讲义 → 套路 → 练习"),
+    ("更远", "个人学习基础设施 —— 任何课程、任何资料，私有、本地、可复用"),
+]):
+    p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+    p.space_after = Pt(14)
+    p.line_spacing = 1.45
+    r = p.add_run()
+    r.text = lead + "    "
+    r.font.size = Pt(15)
+    r.font.bold = True
+    r.font.name = FONT
+    r.font.color.rgb = RGBColor(0x67, 0xE8, 0xF9)
+    r2 = p.add_run()
+    r2.text = detail
+    r2.font.size = Pt(15)
+    r2.font.name = FONT
+    r2.font.color.rgb = PALE
+text(s, Inches(0.9), Inches(5.15), Inches(11.4), Inches(0.6),
+     [("「不是把视频变成文字，而是把知识变成可用的结构。」", 17, True, RGBColor(0x67, 0xE8, 0xF9))])
+text(s, Inches(0.9), Inches(6.15), Inches(11.5), Inches(0.4),
+     [("视频与板书不出本机；所有笔记、套路、成稿都留在你自己的硬盘上。", 11.5, False, RGBColor(0x8F, 0xB3, 0xD9))])
 text(s, Inches(0.9), Inches(6.85), Inches(11), Inches(0.35), [("课记 · CourseNote Studio ｜ 武汉大学数智马拉松 ｜ 2026.12", 10, False, RGBColor(0x6F, 0x8C, 0xAC))])
 
-prs.save(OUT)
-print("OK", OUT, "slides:", len(prs.slides))
+try:
+    prs.save(OUT)
+    print("OK", OUT, "slides:", len(prs.slides))
+except PermissionError:
+    alt = OUT.replace(".pptx", "-v2.pptx")
+    prs.save(alt)
+    print("LOCKED（原文件在 WPS 里打开）→ 已另存:", alt, "slides:", len(prs.slides))
